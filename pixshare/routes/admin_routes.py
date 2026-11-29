@@ -60,7 +60,7 @@ from pixshare.services.image_ban_service import list_banned, unban
 from pixshare.services.settings_service import nsfw_class_label
 from pixshare.services.nsfw_stats_service import bump as bump_stat, load_stats as load_nsfw_stats, reset_stats as reset_nsfw_stats
 from pixshare.services.mail_service import mail_configured, send_mail_now
-from pixshare.services.request_service import ip_source
+from pixshare.services.request_service import ip_source, is_internal_ip
 from pixshare.services.system_service import get_system_stats
 from pixshare.services.theme_service import THEME_CHOICES, THEMES, active_theme, clean_choice, sky_enabled
 from pixshare.services.time_service import get_remaining_time_label, format_duration_minutes, utcnow
@@ -939,6 +939,7 @@ def admin_live_data():
     blocked = set(load_blocked())
     for row in rows + robots:
         row["blocked"] = row.get("ip") in blocked
+        row["internal"] = is_internal_ip(row.get("ip") or "")
     response = jsonify({"visitors": rows, "count": len(rows), "robots": robots, "robots_count": len(robots),
                         "robot_families": robot_families(robots)})
     response.headers["Cache-Control"] = "no-store"

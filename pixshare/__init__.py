@@ -7,7 +7,7 @@ from .config import Config
 from .storage import init_storage, project_path
 from .security.csrf import inject_csrf_token
 from .services.json_services import load_blocked
-from .services.request_service import get_client_ip
+from .services.request_service import get_client_ip, is_internal_ip
 from .routes.public_routes import public_bp
 from .routes.admin_routes import admin_bp
 from .routes.seo_routes import seo_bp
@@ -257,7 +257,7 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         if not is_bot(request.headers.get("User-Agent", "")):
             return None
         ip = get_client_ip()
-        if ip and ip in load_blocked() and not is_admin():
+        if ip and not is_internal_ip(ip) and ip in load_blocked() and not is_admin():
             return ("Accès refusé.", 403, {"Content-Type": "text/plain; charset=utf-8",
                                            "Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
         return None

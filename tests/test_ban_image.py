@@ -100,3 +100,13 @@ def test_files_page_shows_view_badge(app):
     admin = login(app.test_client())
     page = admin.get("/admin").get_data(as_text=True)
     assert 'class="views-badge' in page and "👁 " in page
+
+
+def test_files_page_links_each_file_to_its_thumbnail(app):
+    upload(app.test_client(), "a.png", photo())
+    file_id, _meta = only(app, "a.png")
+    admin = login(app.test_client())
+    page = admin.get("/admin").get_data(as_text=True)
+    assert f'href="/admin/thumb/{file_id}"' in page and "Miniature" in page
+    assert admin.get(f"/admin/thumb/{file_id}").status_code == 200
+    assert app.test_client().get(f"/admin/thumb/{file_id}").status_code in (302, 401, 403)

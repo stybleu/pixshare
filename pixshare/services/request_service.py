@@ -54,3 +54,16 @@ def ip_source() -> tuple[str, str]:
 def get_client_ip() -> str:
     """IP du visiteur, impossible à choisir avec un faux en-tête X-Forwarded-For."""
     return ip_source()[0]
+
+
+_INTERNAL_NETWORKS = tuple(ipaddress.ip_network(n) for n in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"))
+
+
+def is_internal_ip(ip: str) -> bool:
+    """127.0.0.1, 10.x, 192.168.x… : le serveur lui-même ou son réseau interne, jamais un visiteur d'Internet."""
+    try:
+        addr = ipaddress.ip_address((ip or "").strip())
+    except ValueError:
+        return False
+    return addr.is_loopback or addr.is_link_local or any(addr in net for net in _INTERNAL_NETWORKS if net.version == addr.version)

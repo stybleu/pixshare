@@ -369,6 +369,12 @@
                 </a>
               {% endif %}
 
+              {% if f.thumb_link %}
+                <a class="btn btn-outline-secondary btn-sm" href="{{ f.thumb_link }}" target="_blank" rel="noopener">
+                  Miniature
+                </a>
+              {% endif %}
+
               {% if f.has_public_file and f.download_url %}
                 <a class="btn btn-outline-primary btn-sm" href="{{ f.download_url }}">
                   Télécharger

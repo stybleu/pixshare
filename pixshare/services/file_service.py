@@ -726,6 +726,7 @@ def list_all_files(include_thumbnails: bool = True):
         fm = file_meta(file_id, db=db)
         if not fm:
             continue
+        fm["thumb_link"] = fm.get("thumb_url") or ""   # bouton « Miniature » de la page Fichiers (admin)
         if not include_thumbnails:
             fm["thumb_url"] = ""
         items.append(fm)
