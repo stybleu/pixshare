@@ -571,7 +571,26 @@ def limits_table() -> dict:
         "absent_deletes_members": _absent_deletes_members(),
         "absent_mode": bool(load_settings().get("admin_absent_mode")),
         "albums": _album_limits_for_table(),
+        "outfit": _outfit_rules(),
     }
+
+
+# Maillot, sous-vêtements, torse nu : zones que NudeNet voit sur ces photos.
+OUTFIT_CLASSES = {"FEMALE_BREAST_COVERED", "FEMALE_GENITALIA_COVERED", "BUTTOCKS_COVERED", "ANUS_COVERED",
+                  "MALE_BREAST_EXPOSED", "BELLY_EXPOSED"}
+
+
+def _outfit_rules() -> dict | None:
+    """Ces photos sont-elles surveillées par le filtre, pour les visiteurs et pour les membres ?"""
+    try:
+        from pixshare.services.nsfw_service import effective_settings
+        cfg = effective_settings()
+    except Exception:
+        return None
+    if not (cfg.get("enabled") and cfg.get("pending_images")):
+        return None
+    return {"guest": bool(OUTFIT_CLASSES & set(cfg["classes"])),
+            "member": bool(OUTFIT_CLASSES & set(cfg["member"]["classes"]))}
 
 
 def _guest_pass_per_hour() -> int:

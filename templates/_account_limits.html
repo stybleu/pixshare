@@ -27,7 +27,11 @@
       <tr><td colspan="3" class="text-muted">⭐ Options avancées sans compte : {{ limits.guest_pass }} envoi{{ "s" if limits.guest_pass > 1 }} par heure, avec un compteur qui se recharge. Avec un compte gratuit, sans limite.</td></tr>
       {% endif %}
       {% if not compact %}
-      <tr><th scope="row">Photos en maillot de bain, sous-vêtements, torse nu</th><td>Peuvent être bloquées par le filtre</td><td class="fw-semibold">Acceptées (la nudité reste interdite)</td></tr>
+      {% set outfit = limits.outfit %}
+      {% if outfit and outfit.guest != outfit.member %}
+      {% set ok_txt = "Acceptées (la nudité reste interdite)" %}{% set ko_txt = "Peuvent être bloquées par le filtre" %}
+      <tr><th scope="row">Photos en maillot de bain, sous-vêtements, torse nu</th><td>{{ ko_txt if outfit.guest else ok_txt }}</td><td class="fw-semibold">{{ ko_txt if outfit.member else ok_txt }}</td></tr>
+      {% endif %}
       <tr><th scope="row">Image jugée douteuse par le filtre</th><td>{% if limits.absent_mode %}Mise de côté et vérifiée par une personne si elle est disponible, sinon supprimée par le filtre{% else %}Mise de côté jusqu'à la vérification par une personne{% endif %}</td><td class="fw-semibold">{% if limits.absent_deletes_members %}Gardée en privé et vérifiée par une personne si elle est disponible, sinon supprimée par le filtre{% else %}Gardée en privé, vérifiée par une personne{% endif %}</td></tr>
       {% endif %}
     </tbody>
