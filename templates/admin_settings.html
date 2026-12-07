@@ -116,6 +116,16 @@
       <div class="col-sm-4">
         <button class="btn btn-primary w-100" type="submit">Enregistrer</button>
       </div>
+      <div class="col-12">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="support_plane" value="1" id="support_plane"
+                 {% if settings.get("support_plane", True) is not false %}checked{% endif %}>
+          <label class="form-check-label" for="support_plane">
+            ✈️ Petit avion avec la banderole « Soutenez PixShare » : il traverse le haut de l'écran une fois par jour
+            et par visiteur, et un appui sur la banderole ouvre ce lien.
+          </label>
+        </div>
+      </div>
     </form>
     <p class="small mt-2 mb-1">
       Bouton affiché en ce moment : {% if support_now %}<a href="{{ support_now }}" target="_blank" rel="noopener noreferrer">{{ support_now }}</a>{% else %}<strong>aucun</strong>{% endif %}

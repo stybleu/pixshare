@@ -27,6 +27,8 @@ DEFAULT_SETTINGS = {
     "member_uploads_per_hour": 100,
     # Lien « Soutenir PixShare » (Ko-fi...). "" = variable SUPPORT_URL, sinon pas de bouton.
     "support_url": "",
+    # Petit avion « Soutenez PixShare » (une fois par jour et par visiteur), si un lien de dons existe.
+    "support_plane": True,
     "thumbnail_retention_hours": 24,
     "keep_thumbnails": True,
     # Modération NudeNet. None = valeur de l'environnement (NSFW_*), tant que l'admin n'a rien enregistré.
@@ -193,6 +195,7 @@ def save_settings(settings: dict) -> dict:
     nsfw_source = {key: settings.get(key, current.get(key)) for key in NSFW_KEYS}
     clean_settings.update(_clean_nsfw_settings(nsfw_source))
     clean_settings["support_url"] = clean_support_url(settings.get("support_url", current.get("support_url", "")))
+    clean_settings["support_plane"] = settings.get("support_plane", current.get("support_plane", True)) is not False
     max_life = settings.get("max_lifetime_minutes", current.get("max_lifetime_minutes"))
     clean_settings["max_lifetime_minutes"] = get_valid_max_lifetime(max_life)
     clean_settings["season_theme"] = clean_choice(settings.get("season_theme", current.get("season_theme", "")))

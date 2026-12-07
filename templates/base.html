@@ -334,6 +334,7 @@ footer {
 {% include "_motion.html" %}
 {% from "_motion.html" import motion_script with context %}
 {% from "_sky.html" import sky_layer, sky_window %}
+{% from "_support_plane.html" import support_plane %}
 {% from "_season_scene.html" import season_scene %}
 {% from "_season_decor.html" import season_hat, season_extras, season_script %}
 <style>
@@ -459,5 +460,6 @@ footer {
 </script>
 {{ season_script(season_theme) }}
 {{ motion_script() }}
+{{ support_plane(support_url, support_plane_on) }}
 </body>
 </html>

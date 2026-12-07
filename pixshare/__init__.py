@@ -210,9 +210,10 @@ def create_app(config_overrides: dict | None = None) -> Flask:
                 "season_message": theme_message(theme),
                 "sky_on": sky_enabled(settings.get("sky_enabled")),
                 "support_url": get_support_url(),
+                "support_plane_on": settings.get("support_plane", True) is not False,
             }
         except Exception:
-            return {"season_theme": "", "season_message": "", "sky_on": False, "support_url": ""}
+            return {"season_theme": "", "season_message": "", "sky_on": False, "support_url": "", "support_plane_on": False}
 
     @app.context_processor
     def _inject_globals():
