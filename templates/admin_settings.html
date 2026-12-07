@@ -172,6 +172,40 @@
     </p>
   </div>
 </div>
+<div class="card shadow-sm mt-4" id="appareil">
+  <div class="card-body">
+    <h2 class="h5">🔒 Appareil de l'admin</h2>
+    {% if admin_device.reset %}
+    <div class="alert alert-warning small">
+      <strong>ADMIN_DEVICE_RESET est actif sur Render :</strong> la restriction est suspendue, n'importe quel appareil peut ouvrir l'admin.
+      Réserve cet appareil ci-dessous, puis retire la variable dans Environment sur Render.
+    </div>
+    {% endif %}
+    {% if admin_device.reserved %}
+    <p class="mb-2">
+      {% if admin_device.this_device %}✅ L'admin est réservé à <strong>cet appareil</strong>{% else %}L'admin est réservé à un autre appareil{% endif %}
+      {% if admin_device.label %}({{ admin_device.label }}{% if admin_device.at %}, depuis le {{ admin_device.at[:10] }}{% endif %}){% endif %}.
+      Ailleurs, l'admin, sa connexion et les liens des mails de modération sont fermés.
+    </p>
+    {% else %}
+    <p class="mb-2">Aujourd'hui, l'admin s'ouvre depuis n'importe quel appareil avec tes identifiants.</p>
+    {% endif %}
+    <div class="small text-muted mb-3">
+      Appareil perdu ou en panne : sur un autre appareil, la page de connexion propose de changer d'appareil ;
+      un lien de confirmation part à l'adresse des alertes de modération{% if not mail_ready %} (⚠️ mails pas encore configurés){% endif %}.
+      Si les mails ne marchent pas : ajoute <code>ADMIN_DEVICE_RESET=1</code> sur Render, réserve le nouvel appareil, puis retire la variable.
+    </div>
+    <form method="post" action="{{ url_for('admin.admin_device_settings') }}" class="d-flex flex-wrap gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if not admin_device.this_device or admin_device.reset %}
+      <button class="btn btn-primary" name="action" value="reserve">🔒 Réserver l'admin à cet appareil</button>
+      {% endif %}
+      {% if admin_device.reserved %}
+      <button class="btn btn-outline-secondary" name="action" value="release">Ouvrir l'admin à tous les appareils</button>
+      {% endif %}
+    </form>
+  </div>
+</div>
 <div class="card shadow-sm mt-4" id="absent">
   <div class="card-body">
     <h2 class="h5">Quand tu es absent</h2>

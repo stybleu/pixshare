@@ -23,6 +23,7 @@ GROUPS = [
         ("MAIL_FROM", "Expéditeur affiché", False),
         ("MAIL_SITE_URL", "Adresse du site dans les mails", False),
         ("MAIL_REVIEW_IMAGE", "Aperçu dans le mail : net, flou ou aucune", False),
+        ("ADMIN_DEVICE_RESET", "Secours : 1 = admin ouvert à tout appareil, le temps d'en réserver un nouveau (à retirer ensuite)", False),
     ]),
     ("Mails aux membres (confirmation, mot de passe oublié)", [
         ("ACCOUNT_MAIL_SMTP_HOST", "Serveur d'envoi de la boîte dédiée (ex. smtp.gmail.com)", False),

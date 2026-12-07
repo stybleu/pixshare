@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% set title = "Changer l'appareil de l'admin" %}
+{% block robots %}<meta name="robots" content="noindex, nofollow, noarchive">{% endblock %}
+{% block content %}
+<div class="container py-5" style="max-width:480px;">
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <h2 class="h5 mb-3">🔒 Changer l'appareil de l'admin</h2>
+      {% if ok %}
+      <p>Cet appareil (<strong>{{ label }}</strong>) va devenir le <strong>seul</strong> à pouvoir ouvrir l'admin.
+         L'ancien appareil n'y aura plus accès.</p>
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn-primary w-100">✓ Oui, réserver l'admin à cet appareil</button>
+      </form>
+      {% else %}
+      <div class="alert alert-warning">{{ reason }}</div>
+      <a class="btn btn-outline-secondary w-100" href="{{ url_for('admin.admin_login') }}">Retour à la connexion</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

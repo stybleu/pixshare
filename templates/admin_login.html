@@ -6,7 +6,19 @@
   <div class="card shadow-sm">
     <div class="card-body">
 
+      {% if device_mode %}
+      <h2 class="h5 mb-3">Admin réservé à un autre appareil</h2>
+      <p class="small text-muted">
+        Cet appareil n'a pas accès à l'admin. Si ton appareil habituel est perdu ou en panne, demande un lien :
+        il part à l'adresse des alertes de modération. Ouvert sur cet appareil, il en fera le seul autorisé ;
+        tu te connecteras ensuite avec tes identifiants.
+      </p>
+      {% if not mail_ok %}
+      <div class="alert alert-warning small">Les mails ne sont pas configurés : ajoute <code>ADMIN_DEVICE_RESET=1</code> dans Environment sur Render pour débloquer.</div>
+      {% endif %}
+      {% else %}
       <h2 class="h5 mb-3">Connexion Administrateur</h2>
+      {% endif %}
 
       <!-- 🔔 Messages flash -->
       {% with messages = get_flashed_messages(with_categories=true) %}
@@ -22,6 +34,7 @@
         <!-- CSRF -->
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
+        {% if not device_mode %}
         <div class="mb-3">
           <label class="form-label">Utilisateur</label>
           <input aria-label="Utilisateur" type="text" name="username" class="form-control" required>
@@ -32,8 +45,9 @@
           <input aria-label="Mot de passe" type="password" name="password" class="form-control" required>
         </div>
 
+        {% endif %}
         <button type="submit" class="btn btn-primary w-100">
-          Connexion
+          {% if device_mode %}📧 M'envoyer un lien pour changer d'appareil{% else %}Connexion{% endif %}
         </button>
 
       </form>

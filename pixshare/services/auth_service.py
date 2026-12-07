@@ -19,7 +19,11 @@ def _now_ts() -> int:
 
 
 def is_admin() -> bool:
-    return bool(session.get("is_admin"))
+    """Connecté en admin, et sur l'appareil réservé à l'admin (s'il y en a un)."""
+    if not session.get("is_admin"):
+        return False
+    from .admin_device_service import allowed
+    return allowed()
 
 
 def admin_required(fn):
@@ -139,6 +143,21 @@ def check_admin_config() -> None:
 
 
 def process_admin_login(username: str, password: str) -> tuple[bool, int | None]:
+    ok, status = verify_admin_credentials(username, password)
+    if ok:
+        session["is_admin"] = True
+        try:  # l'admin est là : c'est lui qui décide à nouveau
+            from pixshare.services.admin_presence_service import touch
+            touched = touch(force=True)
+            if touched:
+                session["absent_deleted"] = touched
+        except Exception:
+            pass
+    return ok, status
+
+
+def verify_admin_credentials(username: str, password: str) -> tuple[bool, int | None]:
+    """Identifiants admin justes ? Avec le même verrou anti-essais que la connexion (sans connecter)."""
     cfg = current_app.config
 
     # Identifiants par défaut : on n'ouvre jamais l'admin d'un site en ligne avec 0/0.
@@ -154,14 +173,6 @@ def process_admin_login(username: str, password: str) -> tuple[bool, int | None]
     pass_ok = _same(password, cfg["ADMIN_PASS"])
     if user_ok and pass_ok:
         reset_fail(ip)
-        session["is_admin"] = True
-        try:  # l'admin est là : c'est lui qui décide à nouveau
-            from pixshare.services.admin_presence_service import touch
-            touched = touch(force=True)
-            if touched:
-                session["absent_deleted"] = touched
-        except Exception:
-            pass
         return True, None
 
     time.sleep(0.6)

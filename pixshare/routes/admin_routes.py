@@ -67,6 +67,27 @@ from pixshare.services.time_service import get_remaining_time_label, format_dura
 
 admin_bp = Blueprint("admin", __name__)
 
+# Admin réservé à un appareil : ailleurs, seule la page de connexion répond (pour changer d'appareil).
+_OPEN_ON_OTHER_DEVICES = {"admin.admin_login", "admin.admin_device_confirm"}
+
+
+@admin_bp.before_request
+def _admin_device_guard():
+    from pixshare.services.admin_device_service import allowed
+    if not allowed() and request.endpoint not in _OPEN_ON_OTHER_DEVICES:
+        abort(404)
+
+
+@admin_bp.after_request
+def _admin_device_refresh(response):
+    """L'appareil réservé garde son cookie tant que l'admin sert (renouvelé à chaque visite)."""
+    try:
+        from pixshare.services.admin_device_service import refresh
+        refresh(response)
+    except Exception:
+        current_app.logger.exception("Cookie de l'appareil admin non renouvelé")
+    return response
+
 
 @admin_bp.before_request
 def _admin_is_here():
@@ -322,6 +343,9 @@ def admin_unblock_ip():
 
 @admin_bp.route("/admin/login", methods=["GET", "POST"], endpoint="admin_login")
 def admin_login():
+    from pixshare.services import admin_device_service as device
+    if not device.allowed():
+        return _change_device_page()
     if request.method == "POST":
         validate_csrf()
         ok, status = process_admin_login(
@@ -340,6 +364,89 @@ def admin_login():
         return render_template("admin_login.html", version=current_app.config["APP_VERSION"]), 401
 
     return render_template("admin_login.html", version=current_app.config["APP_VERSION"])
+
+
+def _change_device_page():
+    """Sur un autre appareil : aucun mot de passe demandé (personne ne peut en essayer). Seulement un lien
+    envoyé à l'adresse des alertes de modération ; le mot de passe se tape ensuite sur l'appareil confirmé."""
+    from pixshare.services import admin_device_service as device
+    page = lambda code=200: (render_template("admin_login.html", device_mode=True, mail_ok=mail_configured(),
+                                             version=current_app.config["APP_VERSION"]), code)
+    if request.method != "POST":
+        return page()
+    validate_csrf()
+    if not mail_configured():
+        flash("Les mails ne sont pas configurés : ajoute ADMIN_DEVICE_RESET=1 dans Environment sur Render pour débloquer.", "warning")
+        return page()
+    token, reason = device.start_change()
+    if not token:
+        flash(reason, "info")
+        return page()
+    link = f"{mail_settings_site_url()}{url_for('admin.admin_device_confirm', token=token)}"
+    sent, error = send_mail_now(
+        "PixShare : changer l'appareil de l'admin",
+        "Quelqu'un a demandé à ouvrir l'admin de PixShare depuis un autre appareil :\n"
+        f"{device.device_label()}.\n\n"
+        "Si c'est toi, ouvre ce lien sur cet appareil (valable 30 minutes) : il deviendra le seul autorisé,\n"
+        "puis tu te connecteras avec tes identifiants.\n"
+        f"{link}\n\n"
+        "Si ce n'est pas toi : ignore ce mail. Sans ce lien, rien ne change.",
+    )
+    if sent:
+        flash("Mail envoyé à l'adresse des alertes de modération : ouvre le lien sur cet appareil (30 minutes).", "success")
+    else:
+        current_app.logger.warning("Mail de changement d'appareil admin non envoyé : %s", error)
+        flash("Le mail n'a pas pu partir. Dernier recours : ADMIN_DEVICE_RESET=1 sur Render.", "danger")
+    return page()
+
+
+def mail_settings_site_url() -> str:
+    from pixshare.services.mail_service import _cfg
+    return _cfg()["site"]
+
+
+@admin_bp.route("/admin/appareil/<token>", methods=["GET", "POST"], endpoint="admin_device_confirm")
+def admin_device_confirm(token):
+    """Lien du mail : cet appareil devient le seul autorisé pour l'admin."""
+    from pixshare.services import admin_device_service as device
+    ok, reason = device.check_change(token)
+    if request.method == "POST" and ok:
+        validate_csrf()
+        response = make_response(redirect(url_for("admin.admin_login")))
+        device.finish_change(response)
+        send_mail_now("PixShare : l'admin a changé d'appareil",
+                      f"L'admin de PixShare est maintenant réservé à cet appareil : {device.device_label()}.\n"
+                      "Si ce n'est pas toi : change ADMIN_PASS et ajoute ADMIN_DEVICE_RESET=1 sur Render.")
+        flash("✅ Cet appareil est maintenant le seul autorisé. Connecte-toi.", "success")
+        return response
+    response = make_response(render_template("admin_device_confirm.html", ok=ok, reason=reason, token=token,
+                                             label=device.device_label(), version=current_app.config["APP_VERSION"]),
+                             200 if ok else 400)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
+def _admin_device_status() -> dict:
+    from pixshare.services import admin_device_service as device
+    return device.status()
+
+
+@admin_bp.route("/admin/settings/appareil", methods=["POST"], endpoint="admin_device_settings")
+@admin_required
+def admin_device_settings():
+    from pixshare.services import admin_device_service as device
+    validate_csrf()
+    response = make_response(redirect(url_for("admin.admin_settings") + "#appareil"))
+    if request.form.get("action") == "reserve":
+        device.reserve(response)
+        flash("🔒 Admin réservé à cet appareil. Ailleurs, l'admin et les liens des mails de modération sont fermés ; "
+              "en cas de panne, la page de connexion permet de changer d'appareil par mail.", "success")
+    elif request.form.get("action") == "release":
+        device.release()
+        flash("Admin de nouveau accessible depuis tous les appareils.", "success")
+    return response
 
 
 @admin_bp.route("/admin/logout", methods=["POST"], endpoint="admin_logout")
@@ -592,6 +699,7 @@ def admin_settings():
 
     return render_template(
         "admin_settings.html",
+        admin_device=_admin_device_status(),
         approved_count=_approved_count(),
         settings=settings,
         lifetime_choices=LIFETIME_CHOICES,
