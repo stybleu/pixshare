@@ -141,34 +141,115 @@ def default_corners() -> list[list[float]]:
 
 
 def detect_corners(img: Image.Image) -> tuple[list[list[float]], bool]:
-    """Coins de la feuille, en proportions (0..1) de l'image. (coins, trouvés ?)"""
+    """Coins de la feuille, en proportions (0..1) de l'image. (coins, trouvés ?)
+
+    Deux méthodes, la plus grande page plausible l'emporte :
+    - les contours (bords nets de la page, quelle que soit sa couleur) ;
+    - la zone claire et peu colorée d'une feuille posée sur un fond plus sombre (marche même si
+      un bord est dans l'ombre ou touche le bord de la photo).
+    Un coin plié ou arrondi donne plus de 4 côtés : on prolonge les côtés voisins pour retrouver le vrai coin."""
     cv2 = _cv2()
     rgb = np.asarray(img.convert("RGB"))
     h, w = rgb.shape[:2]
     scale = 800 / max(h, w) if max(h, w) > 800 else 1.0
     small = cv2.resize(rgb, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
     sh, sw = small.shape[:2]
-    gray = cv2.cvtColor(small, cv2.COLOR_RGB2GRAY)
-    gray = cv2.GaussianBlur(gray, (5, 5), 0)
-    best, best_area = None, 0.0
+    gray = cv2.GaussianBlur(cv2.cvtColor(small, cv2.COLOR_RGB2GRAY), (5, 5), 0)
+    candidates = []
+
     for lo, hi in ((30, 90), (50, 150), (75, 200)):
-        edges = cv2.Canny(gray, lo, hi)
-        edges = cv2.dilate(edges, np.ones((3, 3), np.uint8), iterations=2)
+        edges = cv2.dilate(cv2.Canny(gray, lo, hi), np.ones((3, 3), np.uint8), iterations=2)
         contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
         for c in sorted(contours, key=cv2.contourArea, reverse=True)[:8]:
             area = cv2.contourArea(c)
             if area < 0.15 * sw * sh:
                 break
-            peri = cv2.arcLength(c, True)
-            for eps in (0.02, 0.03, 0.05):
-                approx = cv2.approxPolyDP(c, eps * peri, True)
-                if len(approx) == 4 and cv2.isContourConvex(approx) and area > best_area:
-                    best, best_area = approx, area
-                    break
-    if best is None:
+            quad = _page_quad(c, area, sw, sh)
+            if quad is not None:
+                candidates.append(quad)
+
+    hsv = cv2.cvtColor(small, cv2.COLOR_RGB2HSV)
+    white = np.clip(hsv[..., 2].astype(np.int16) - hsv[..., 1].astype(np.int16) // 2, 0, 255).astype(np.uint8)
+    white = cv2.GaussianBlur(white, (7, 7), 0)
+    _, mask = cv2.threshold(white, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    k = max(5, min(sw, sh) // 30) | 1
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (k, k)))   # texte bouché
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if contours:
+        c = max(contours, key=cv2.contourArea)
+        area = cv2.contourArea(c)
+        if area >= 0.15 * sw * sh:
+            quad = _page_quad(c, area, sw, sh, from_mask=True)
+            if quad is not None:
+                candidates.append(quad)
+
+    if not candidates:
         return default_corners(), False
-    pts = _order(best.reshape(4, 2))
-    return [[round(float(x) / sw, 4), round(float(y) / sh, 4)] for x, y in pts], True
+    best = max(candidates, key=lambda q: cv2.contourArea(q.reshape(4, 1, 2).astype(np.float32)))
+    pts = _order(best)
+    return [[round(min(max(float(x) / sw, 0.0), 1.0), 4), round(min(max(float(y) / sh, 0.0), 1.0), 4)] for x, y in pts], True
+
+
+def _page_quad(contour, area: float, sw: int, sh: int, from_mask: bool = False):
+    """Quadrilatère plausible pour une page (4 coins), ou None."""
+    cv2 = _cv2()
+    hull = cv2.convexHull(contour)
+    hull_area = cv2.contourArea(hull)
+    if hull_area <= 0 or (not from_mask and area / hull_area < 0.85):
+        return None
+    peri = cv2.arcLength(hull, True)
+    for eps in (0.01, 0.015, 0.02, 0.03, 0.04, 0.05):
+        poly = cv2.approxPolyDP(hull, eps * peri, True).reshape(-1, 2).astype(np.float64)
+        quad = _reduce_to_four(poly, sw, sh)
+        if quad is None:
+            continue
+        quad_area = cv2.contourArea(quad.reshape(4, 1, 2).astype(np.float32))
+        if not 0.15 * sw * sh <= quad_area <= 0.97 * sw * sh:
+            continue
+        if not 0.88 <= hull_area / quad_area <= 1.1:           # la forme est bien celle d'un quadrilatère
+            continue
+        if not _plausible_angles(quad):
+            continue
+        margin = 0.015
+        touching = sum([quad[:, 0].min() <= margin * sw, quad[:, 0].max() >= (1 - margin) * sw,
+                        quad[:, 1].min() <= margin * sh, quad[:, 1].max() >= (1 - margin) * sh])
+        if touching >= 3:                                       # c'est le fond de la photo, pas une page
+            continue
+        return quad
+    return None
+
+
+def _reduce_to_four(poly, sw: int, sh: int):
+    """Ramène un polygone convexe à 4 coins : le plus petit côté (coin plié, arrondi) est retiré en
+    prolongeant ses deux côtés voisins jusqu'à leur croisement."""
+    poly = [np.asarray(p, dtype=np.float64) for p in poly]
+    while len(poly) > 4:
+        n = len(poly)
+        i = min(range(n), key=lambda k: np.linalg.norm(poly[(k + 1) % n] - poly[k]))
+        a, b = poly[(i - 1) % n], poly[i]                       # côté d'avant
+        c, d = poly[(i + 1) % n], poly[(i + 2) % n]             # côté d'après
+        r, t = b - a, d - c
+        den = r[0] * t[1] - r[1] * t[0]
+        if abs(den) < 1e-9:
+            return None
+        u = ((c - a)[0] * t[1] - (c - a)[1] * t[0]) / den
+        x = a + u * r
+        if not (-0.1 * sw <= x[0] <= 1.1 * sw and -0.1 * sh <= x[1] <= 1.1 * sh):
+            return None
+        poly = [x if k == i else poly[k] for k in range(n) if k != (i + 1) % n]
+    return np.array(poly) if len(poly) == 4 else None
+
+
+def _plausible_angles(quad) -> bool:
+    """Angles d'une page photographiée de biais : entre 45° et 135°."""
+    for k in range(4):
+        p, q, r = quad[k - 1], quad[k], quad[(k + 1) % 4]
+        v1, v2 = p - q, r - q
+        cos = float(np.dot(v1, v2) / max(np.linalg.norm(v1) * np.linalg.norm(v2), 1e-9))
+        if not -0.71 <= cos <= 0.71:
+            return False
+    return True
 
 
 def parse_corners(value) -> list[list[float]] | None:

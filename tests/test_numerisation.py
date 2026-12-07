@@ -74,3 +74,25 @@ def test_renders_keep_printed_photos_and_remove_shadows():
     assert ((color[..., 2] - color[..., 0]) > 80).mean() > 0.03             # la photo bleue est restée bleue
     scan = np.asarray(pf.straighten(img, corners, "scan").convert("L"), dtype=np.float32)
     assert np.percentile(scan, 60) > 240 and (scan < 80).mean() > 0.05      # fond blanc, photo et texte gardés
+
+
+def test_page_with_folded_corner_and_shadow_is_found():
+    # Feuille dense en texte sur un fond gris foncé, coin haut droit plié, ombre en bas, bord droit près du cadre
+    rng = np.random.default_rng(4)
+    img = Image.fromarray(rng.normal(55, 9, (1400, 1050, 3)).clip(0, 255).astype("uint8"))
+    d = ImageDraw.Draw(img)
+    tl, tr, br, bl = (95, 120), (1015, 105), (1035, 1315), (105, 1330)
+    d.polygon([tl, (tr[0] - 95, tr[1] + 1), (tr[0] + 2, tr[1] + 85), br, bl], fill=(232, 232, 236))   # coin plié
+    for row in range(60):
+        y = 220 + row * 17
+        x = 160
+        while x < 940:
+            wl = int(rng.integers(15, 70))
+            d.rectangle([x, y, x + wl, y + 6], fill=(70, 70, 80))
+            x += wl + 10
+    arr = np.asarray(img, dtype=np.float32)
+    yy, xx = np.mgrid[0:1400, 0:1050]
+    arr *= (1 - 0.38 * np.exp(-(((xx - 470) / 300) ** 2 + ((yy - 1120) / 140) ** 2)))[..., None]   # ombre
+    corners, found = pf.detect_corners(Image.fromarray(arr.clip(0, 255).astype("uint8")))
+    truth = np.array([tl, tr, br, bl], dtype=np.float64) / [1050, 1400]
+    assert found and np.abs(np.array(corners) - truth).max() < 0.02                  # le vrai coin, même plié
