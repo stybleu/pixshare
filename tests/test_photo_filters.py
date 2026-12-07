@@ -78,7 +78,8 @@ def test_visitors_get_basic_filters_members_get_all(make_app, mails):
     app = no_guest_pass(make_app())
     guest = app.test_client()
     page = guest.get("/").get_data(as_text=True)
-    assert 'data-filter="noir_blanc"' in page and 'data-filter="vintage"' not in page and 'id="docStart"' in page
+    assert 'data-filter="noir_blanc"' in page and 'data-filter="vintage"' not in page
+    assert 'id="docStart"' not in page                                   # numérisation : option avancée, coupée ici
     upload(guest, "invite.jpg", data=jpeg(Image.new("RGB", (60, 40), (200, 60, 30))), photo_filter="vintage")
     meta = next(m for m in records(app).values() if m["original_name"] == "invite.jpg")
     r, g, b = stored_image(app, meta).convert("RGB").getpixel((30, 20))
@@ -115,14 +116,14 @@ def test_document_upload_gives_pdf(make_app, mails):
     assert user.get("/download/inexistant.pdf").status_code == 404
 
 
-def test_document_tools_open_to_all_but_need_csrf(make_app, mails):
+def test_document_tools_need_account_or_options_and_csrf(make_app, mails):
     app = no_guest_pass(make_app())
     data = jpeg(sheet_photo())
     guest = app.test_client()
     token = csrf(guest)
     resp = guest.post("/outils/document/coins", data={"csrf_token": token, "image": (io.BytesIO(data), "a.jpg")},
                       content_type="multipart/form-data")
-    assert resp.status_code == 200 and resp.get_json()["found"] is True   # numérisation ouverte à tous
+    assert resp.status_code == 403                                      # sans compte ni options avancées
 
     user = member(app.test_client(), mails)
     resp = user.post("/outils/document/coins", data={"image": (io.BytesIO(data), "a.jpg")},

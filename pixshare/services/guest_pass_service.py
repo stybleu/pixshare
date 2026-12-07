@@ -52,10 +52,10 @@ def wants_advanced(files) -> bool:
     from .settings_service import get_max_lifetime, get_max_upload_size_mb
     if (request.form.get("file_password") or "") or _truthy("view_limit_enabled"):
         return True
-    from .photo_filter_service import BASIC_FILTERS, DOCUMENT
+    from .photo_filter_service import BASIC_FILTERS
     chosen_filter = (request.form.get("photo_filter") or "").strip()
-    if _truthy("enhance_quality") or (chosen_filter and chosen_filter not in BASIC_FILTERS + (DOCUMENT,)):
-        return True   # filtres simples et numérisation : libres, sans compte
+    if _truthy("enhance_quality") or (chosen_filter and chosen_filter not in BASIC_FILTERS):
+        return True   # filtres simples : libres ; numérisation et autres filtres : une option avancée
     if any(os.path.splitext(f.filename or "")[1].lower() in AUDIO_EXTENSIONS for f in files or []):
         return True
     try:

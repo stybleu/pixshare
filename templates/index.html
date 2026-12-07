@@ -235,11 +235,13 @@
                   <rect class="crop-handle crop-edge" width="34" height="12" rx="6" data-c="n"></rect><rect class="crop-handle crop-edge" width="34" height="12" rx="6" data-c="s"></rect>
                   <rect class="crop-handle crop-edge" width="12" height="34" rx="6" data-c="e"></rect><rect class="crop-handle crop-edge" width="12" height="34" rx="6" data-c="w"></rect>
                 </svg>
+                {% if account or admin or guest_pass %}
                 <svg id="docOverlay" class="doc-overlay" hidden aria-label="Coins de la page : faites-les glisser">
                   <polygon id="docPoly" points=""></polygon>
                   <circle class="doc-handle" r="14" data-i="0"></circle><circle class="doc-handle" r="14" data-i="1"></circle>
                   <circle class="doc-handle" r="14" data-i="2"></circle><circle class="doc-handle" r="14" data-i="3"></circle>
                 </svg>
+                {% endif %}
               </div>
               <img id="previewImg" src="" alt="{{ _('image_preview') }}" style="display:none;">
               <input type="hidden" name="crop_box" id="cropBox" value="">
@@ -260,9 +262,11 @@
                   <button type="button" class="btn btn-sm btn-outline-secondary" id="cropCancel">Annuler</button>
                 </div>
               </div>
+              {# Numérisation : pour les comptes ; sans compte, c'est une option avancée (⭐) #}
+              {% if account or admin or guest_pass %}
               <div id="docBar" class="doc-bar" hidden>
                 <div id="docIdle">
-                  <button type="button" class="btn btn-sm btn-outline-primary" id="docStart">📄 Numériser un document</button>
+                  <button type="button" class="btn btn-sm btn-outline-primary" id="docStart" data-star="{{ ' ⭐' if guest_pass else '' }}">📄 Numériser un document{{ ' ⭐' if guest_pass else '' }}</button>
                   <button type="button" class="btn btn-sm btn-outline-secondary" id="docClear" hidden>✕ Annuler la numérisation</button>
                   <div class="small text-muted mt-1" id="docInfo" hidden>📄 La page sera redressée à l'envoi, et la page de partage proposera aussi un PDF.</div>
                 </div>
@@ -287,6 +291,7 @@
                   </div>
                 </div>
               </div>
+              {% endif %}
             </div>
 
             <div id="resizeBox" class="resize-box">
@@ -422,7 +427,8 @@
                       {% endif %}
                     </div>
                     <div class="small text-muted mt-1">
-                      Une utilisation = un envoi avec mot de passe, limite de vues, filtre, amélioration, son,
+                      Une utilisation = un envoi avec mot de passe, limite de vues, numérisation, filtre (sauf Noir et blanc,
+                      Chaud et Froid, libres), amélioration, son,
                       plus de {{ limits.guest.mb }} Mo (jusqu'à {{ limits.guest_pass_mb }} Mo) ou plus de {{ limits.guest.life }}
                       (⭐, jusqu'à {{ limits.guest_pass_life }}).
                       {% if accounts_open %}<a href="{{ url_for('account.signup') }}">Compte gratuit</a> : sans limite, et les albums.{% endif %}
@@ -1969,7 +1975,7 @@ function copyById(id){
 <script>
 (function () {
   "use strict";
-  // Numérisation d'une page, pour tous et à part des filtres : un écran plein écran pour placer
+  // Numérisation d'une page, à part des filtres (sans compte : une option avancée) : un écran plein écran pour placer
   // les 4 coins avec précision. Les coins trouvés par le serveur se déplacent au doigt.
   var bar = document.getElementById("docBar"), idle = document.getElementById("docIdle"), edit = document.getElementById("docEdit");
   var startBtn = document.getElementById("docStart"), clearBtn = document.getElementById("docClear"), info = document.getElementById("docInfo");
@@ -1998,7 +2004,7 @@ function copyById(id){
     edit.hidden = !editing;
     clearBtn.hidden = !active;
     info.hidden = !active;
-    startBtn.textContent = active ? "📄 Modifier la numérisation" : "📄 Numériser un document";
+    startBtn.textContent = (active ? "📄 Modifier la numérisation" : "📄 Numériser un document") + (startBtn.getAttribute("data-star") || "");
     overlay.toggleAttribute("hidden", !editing);   // (un SVG n'a pas la propriété .hidden)
     box.classList.toggle("doc-editing", editing);
     document.body.classList.toggle("doc-open", editing);

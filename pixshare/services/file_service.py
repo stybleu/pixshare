@@ -1057,10 +1057,10 @@ def save_uploaded_file(
     member = _is_member()
     enhance_requested = request.form.get("enhance_quality") in {"1", "on", "true", "yes"} and member
     enhance_strength = parse_strength(request.form.get("enhance_strength"))
-    # Filtres photo et numérisation : une seule photo à la fois. Sans compte (ni option avancée) :
-    # seulement les filtres les plus simples et la numérisation.
+    # Filtres photo et numérisation : une seule photo à la fois. Sans compte ni option avancée :
+    # seulement les filtres les plus simples (la numérisation est une option avancée).
     photo_filter = pfs.parse_filter(request.form.get("photo_filter"))
-    if not member and photo_filter not in pfs.BASIC_FILTERS + (pfs.DOCUMENT,):
+    if not member and photo_filter not in pfs.BASIC_FILTERS:
         photo_filter = ""
     if photo_filter and len([f for f in request.files.getlist("file") if f and f.filename]) > 1:
         photo_filter = ""

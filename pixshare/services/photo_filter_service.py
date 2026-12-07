@@ -29,7 +29,7 @@ FILTERS: dict[str, dict] = {
 
 DOCUMENT = "document"
 DOCUMENT_MODES = ("couleur", "gris", "scan", "telle")   # « telle » : redressée, sans retouche
-# Sans compte : les filtres les plus simples, et la numérisation (sans utiliser d'option avancée).
+# Sans compte : les filtres les plus simples, libres. La numérisation, elle, compte comme une option avancée.
 BASIC_FILTERS = ("noir_blanc", "chaud", "froid")
 
 

@@ -1,5 +1,5 @@
-"""Numérisation à part, ouverte à tous ; rendu « Telle quelle » conseillé pour une page colorée ;
-filtres les plus simples sans compte, sans utiliser d'option avancée."""
+"""Numérisation à part (sans compte : une option avancée) ; rendu « Telle quelle » conseillé pour une page
+colorée ; filtres les plus simples libres sans compte ; rendus qui gardent photos et logos."""
 import io
 
 import numpy as np
@@ -48,15 +48,18 @@ def test_corners_endpoint_suggests_the_mode(make_app):
     assert resp.status_code == 200 and resp.get_json()["found"] is True and resp.get_json()["mode"] == "telle"
 
 
-def test_basic_filters_and_scanning_are_free_without_account(make_app):
+def test_basic_filters_are_free_scanning_uses_an_option(make_app):
     app = make_app()
-    settings(app, guest_pass_per_hour=1)
+    settings(app, guest_pass_per_hour=2)
     guest = app.test_client()
+    page = guest.get("/").get_data(as_text=True)
+    assert 'id="docStart"' in page and "📄 Numériser un document ⭐" in page           # proposée, marquée ⭐
     upload(guest, "nb.jpg", data=jpeg(Image.new("RGB", (60, 40), (200, 60, 30))), photo_filter="noir_blanc")
+    assert "Il vous reste <strong>2 utilisations</strong>" in guest.get("/").get_data(as_text=True)  # filtre simple : libre
     upload(guest, "page.jpg", data=jpeg(page_photo((236, 232, 224))), photo_filter="document", doc_mode="telle")
     metas = {m["original_name"]: m for m in records(app).values()}
     assert metas["nb.jpg"]["photo_filter"] == "noir_blanc" and metas["page.jpg"]["document_scan"] is True
-    assert "Il vous reste <strong>1 utilisation</strong>" in guest.get("/").get_data(as_text=True)   # rien consommé
+    assert "Il vous reste <strong>1 utilisation</strong>" in guest.get("/").get_data(as_text=True)   # numérisation : une option
 
 
 def test_renders_keep_printed_photos_and_remove_shadows():
