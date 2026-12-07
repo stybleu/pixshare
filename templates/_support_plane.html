@@ -1,20 +1,25 @@
 {# Petit avion qui traverse le haut de l'écran en tirant une banderole « Soutenez PixShare ».
-   Une fois par jour et par visiteur, quelques secondes après l'arrivée ; jamais dans l'admin,
+   Au plus une fois par période choisie dans l'admin (par visiteur), quelques secondes après l'arrivée ; jamais dans l'admin,
    ni pendant un recadrage ou une numérisation, ni si le visiteur a demandé moins d'animations.
-   Un appui sur la banderole ouvre la page de dons. #}
-{% macro support_plane(url, on) %}
+   Un appui sur la banderole ouvre la page de dons. Il ne passe jamais au même endroit : hauteur, sens,
+   montée ou descente et vitesse changent à chaque fois (jamais à la hauteur du passage précédent). #}
+{% macro support_plane(url, on, every_hours=24) %}
 {% if url and on and not (request.endpoint or '').startswith('admin.') %}
 <style>
   /* petit, mais au premier plan : au-dessus de tout le site */
-  .plane-fly{ position: fixed; left: 0; top: clamp(64px, 11vh, 120px); z-index: 2500; pointer-events: none;
+  .plane-fly{ position: fixed; left: 0; top: 90px; z-index: 2500; pointer-events: none;
     width: clamp(170px, 30vw, 250px); transform: translateX(-110%); will-change: transform; }
   .plane-fly.go{ animation: plane-cross 15s linear forwards; }
+  .plane-fly.go.rtl{ animation-name: plane-cross-rtl; }
+  .plane-fly.rtl svg{ transform: scaleX(-1); }                         /* vole de droite à gauche… */
+  .plane-fly.rtl .plane-text{ transform: scaleX(-1); transform-box: fill-box; transform-origin: center; }  /* …texte lisible */
   .plane-fly a{ pointer-events: auto; display: block; color: inherit; text-decoration: none; }
   .plane-fly svg{ display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 4px 6px rgba(0,0,0,.18)); }
   .plane-bob{ animation: plane-bob 2.6s ease-in-out infinite; }
   .plane-wave{ animation: plane-wave 1.1s ease-in-out infinite; transform-origin: 0 50%; }
   .plane-prop{ animation: plane-prop .12s linear infinite; transform-origin: 342px 40px; transform-box: view-box; }
-  @keyframes plane-cross{ from{ transform: translateX(-110%); } to{ transform: translateX(calc(100vw + 10%)); } }
+  @keyframes plane-cross{ from{ transform: translate(-110%, 0); } to{ transform: translate(calc(100vw + 10%), var(--drift, 0px)); } }
+  @keyframes plane-cross-rtl{ from{ transform: translate(calc(100vw + 10%), 0); } to{ transform: translate(-110%, var(--drift, 0px)); } }
   @keyframes plane-bob{ 0%,100%{ transform: translateY(0); } 50%{ transform: translateY(-6px); } }
   @keyframes plane-wave{ 0%,100%{ transform: skewY(0deg); } 50%{ transform: skewY(-2deg); } }
   @keyframes plane-prop{ 0%{ transform: scaleY(1); } 50%{ transform: scaleY(.15); } 100%{ transform: scaleY(1); } }
@@ -32,7 +37,7 @@
         <g class="plane-wave">
           <path d="M8 22 Q70 16 128 22 T232 22 L232 58 Q174 52 116 58 T8 58 Z" fill="#fffdf7" stroke="#e5e0d4" stroke-width="1.2"/>
           <path d="M8 22 L0 30 L8 40 L0 50 L8 58" fill="#fffdf7" stroke="#e5e0d4" stroke-width="1.2"/>
-          <text x="120" y="45" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
+          <text class="plane-text" x="120" y="45" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
                 font-size="17" font-weight="700" fill="#c2410c">{{ 'Soutenez PixShare' if (current_lang or 'fr') == 'fr' else 'Support PixShare' }} <tspan fill="#e11d48">♥</tspan></text>
         </g>
         <!-- avion -->
@@ -50,14 +55,35 @@
 <script>
 {
   const plane = document.getElementById("planeFly");
-  const today = new Date().toLocaleDateString("fr-CA");      // date locale AAAA-MM-JJ
-  let seen = "";
-  try { seen = localStorage.getItem("pixshare:plane") || ""; } catch (e) {}
+  const everyHours = {{ every_hours | int }};                 // réglé dans l'admin (0 = à chaque page)
+  const now = Date.now();
+  let last = 0;
+  try { last = parseInt(localStorage.getItem("pixshare:plane-at") || "0", 10) || 0; } catch (e) {}
+  let due = everyHours === 0 || now - last >= everyHours * 3600 * 1000;
+  if (everyHours === 24 && last) {                           // « une fois par jour » : par jour du calendrier
+    due = new Date(last).toLocaleDateString("fr-CA") !== new Date(now).toLocaleDateString("fr-CA");
+  }
   const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (plane && seen !== today && !calm) {
+  if (plane && due && !calm) {
     setTimeout(function () {
       if (document.hidden || document.body.classList.contains("crop-open") || document.body.classList.contains("doc-open")) return;
-      try { localStorage.setItem("pixshare:plane", today); } catch (e) {}
+      // Jamais au même endroit : une hauteur tirée au hasard, loin de celle du passage précédent,
+      // un sens au hasard, une petite montée ou descente et une vitesse qui changent.
+      let lastTop = -1;
+      try { lastTop = parseFloat(localStorage.getItem("pixshare:plane-top") || "-1"); } catch (e) {}
+      let top = 0.1;
+      for (let i = 0; i < 12; i++) {
+        top = 0.08 + Math.random() * 0.55;                      // entre 8 % et 63 % de la hauteur de l'écran
+        if (!(lastTop >= 0) || Math.abs(top - lastTop) > 0.15) break;
+      }
+      plane.style.top = Math.round(top * window.innerHeight) + "px";
+      plane.style.setProperty("--drift", Math.round((Math.random() * 2 - 1) * 60) + "px");
+      plane.style.animationDuration = (12 + Math.random() * 6).toFixed(1) + "s";
+      if (Math.random() < 0.5) plane.classList.add("rtl");
+      try {
+        localStorage.setItem("pixshare:plane-at", String(Date.now()));
+        localStorage.setItem("pixshare:plane-top", top.toFixed(3));
+      } catch (e) {}
       plane.hidden = false;
       plane.classList.add("go");
       plane.addEventListener("animationend", function (e) { if (e.target === plane) plane.remove(); });

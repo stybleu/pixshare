@@ -19,3 +19,16 @@ def test_plane_needs_a_link_and_can_be_switched_off(make_app):
     admin.post("/admin/settings/support", data={"csrf_token": csrf(admin, "/admin/settings"),
                                                 "support_url": "https://ko-fi.com/stybleu", "support_plane": "1"})
     assert 'id="planeFly"' in app.test_client().get("/").get_data(as_text=True)
+
+
+def test_plane_frequency_is_chosen_in_admin(make_app):
+    app = make_app()
+    admin = login(app.test_client())
+    page = admin.get("/admin/settings").get_data(as_text=True)
+    assert 'name="support_plane_hours"' in page and "Une fois par semaine" in page
+    admin.post("/admin/settings/support", data={"csrf_token": csrf(admin, "/admin/settings"), "support_plane": "1",
+                                                "support_url": "https://ko-fi.com/stybleu", "support_plane_hours": "168"})
+    assert "const everyHours = 168;" in app.test_client().get("/").get_data(as_text=True)
+    admin.post("/admin/settings/support", data={"csrf_token": csrf(admin, "/admin/settings"), "support_plane": "1",
+                                                "support_url": "https://ko-fi.com/stybleu", "support_plane_hours": "999"})
+    assert "const everyHours = 24;" in app.test_client().get("/").get_data(as_text=True)   # valeur inconnue : 1 jour

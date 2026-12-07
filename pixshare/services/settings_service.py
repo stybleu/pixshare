@@ -29,6 +29,7 @@ DEFAULT_SETTINGS = {
     "support_url": "",
     # Petit avion « Soutenez PixShare » (une fois par jour et par visiteur), si un lien de dons existe.
     "support_plane": True,
+    "support_plane_hours": 24,   # temps minimum entre deux passages pour un même visiteur (0 = à chaque page)
     "thumbnail_retention_hours": 24,
     "keep_thumbnails": True,
     # Modération NudeNet. None = valeur de l'environnement (NSFW_*), tant que l'admin n'a rien enregistré.
@@ -196,6 +197,7 @@ def save_settings(settings: dict) -> dict:
     clean_settings.update(_clean_nsfw_settings(nsfw_source))
     clean_settings["support_url"] = clean_support_url(settings.get("support_url", current.get("support_url", "")))
     clean_settings["support_plane"] = settings.get("support_plane", current.get("support_plane", True)) is not False
+    clean_settings["support_plane_hours"] = get_plane_hours(settings.get("support_plane_hours", current.get("support_plane_hours")))
     max_life = settings.get("max_lifetime_minutes", current.get("max_lifetime_minutes"))
     clean_settings["max_lifetime_minutes"] = get_valid_max_lifetime(max_life)
     clean_settings["season_theme"] = clean_choice(settings.get("season_theme", current.get("season_theme", "")))
@@ -404,6 +406,19 @@ def clean_support_url(value) -> str:
 
 
 DEFAULT_SUPPORT_URL = "https://ko-fi.com/stybleu"
+
+
+# Fréquence du petit avion « Soutenez PixShare » : (heures, libellé), au plus une fois par période et par visiteur.
+PLANE_FREQUENCIES = ((0, "À chaque page (pour tester)"), (1, "Au plus une fois par heure"), (6, "Au plus toutes les 6 heures"),
+                     (24, "Une fois par jour"), (72, "Tous les 3 jours"), (168, "Une fois par semaine"))
+
+
+def get_plane_hours(value) -> int:
+    try:
+        hours = int(value)
+    except (TypeError, ValueError):
+        return 24
+    return hours if hours in {h for h, _label in PLANE_FREQUENCIES} else 24
 
 
 def get_support_url() -> str:

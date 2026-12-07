@@ -428,6 +428,11 @@ def admin_device_confirm(token):
     return response
 
 
+def _plane_frequencies():
+    from pixshare.services.settings_service import PLANE_FREQUENCIES
+    return PLANE_FREQUENCIES
+
+
 def _admin_device_status() -> dict:
     from pixshare.services import admin_device_service as device
     return device.status()
@@ -708,6 +713,7 @@ def admin_settings():
         support_saved=settings.get("support_url") or "",
         support_now=get_support_url(),
         mail_ready=mail_configured(),
+        plane_frequencies=_plane_frequencies(),
         mail_alert=_mail_alert_status(),
         settings_export=export_settings(),
         settings_export_saved=export_matches_env(),
@@ -792,6 +798,7 @@ def admin_support_settings():
     current = load_settings()
     current["support_url"] = url
     current["support_plane"] = request.form.get("support_plane") == "1"
+    current["support_plane_hours"] = request.form.get("support_plane_hours")
     save_settings(current)
     flash("Bouton « Soutenir » enregistré ✅" if url else "Bouton « Soutenir » retiré.", "success")
     return redirect(url_for("admin.admin_settings") + "#soutien")

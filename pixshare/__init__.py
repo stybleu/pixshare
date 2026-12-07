@@ -211,6 +211,7 @@ def create_app(config_overrides: dict | None = None) -> Flask:
                 "sky_on": sky_enabled(settings.get("sky_enabled")),
                 "support_url": get_support_url(),
                 "support_plane_on": settings.get("support_plane", True) is not False,
+                "support_plane_hours": settings.get("support_plane_hours", 24),
             }
         except Exception:
             return {"season_theme": "", "season_message": "", "sky_on": False, "support_url": "", "support_plane_on": False}
