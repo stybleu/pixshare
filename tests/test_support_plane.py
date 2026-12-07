@@ -32,3 +32,15 @@ def test_plane_frequency_is_chosen_in_admin(make_app):
     admin.post("/admin/settings/support", data={"csrf_token": csrf(admin, "/admin/settings"), "support_plane": "1",
                                                 "support_url": "https://ko-fi.com/stybleu", "support_plane_hours": "999"})
     assert "const everyHours = 24;" in app.test_client().get("/").get_data(as_text=True)   # valeur inconnue : 1 jour
+
+
+def test_mishaps_can_be_switched_off(make_app):
+    app = make_app()
+    admin = login(app.test_client())
+    form = {"csrf_token": csrf(admin, "/admin/settings"), "support_plane": "1",
+            "support_url": "https://ko-fi.com/stybleu", "support_plane_hours": "24"}
+    admin.post("/admin/settings/support", data={**form, "support_plane_mishaps": "1"})
+    page = app.test_client().get("/").get_data(as_text=True)
+    assert "const luck = Math.random();" in page and "Aidez-nous" in page
+    admin.post("/admin/settings/support", data=form)                                  # case décochée
+    assert "const luck = 1;" in app.test_client().get("/").get_data(as_text=True)

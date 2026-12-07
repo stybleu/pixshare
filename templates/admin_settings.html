@@ -126,6 +126,16 @@
           </label>
         </div>
       </div>
+      <div class="col-12">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="support_plane_mishaps" value="1" id="support_plane_mishaps"
+                 {% if settings.get("support_plane_mishaps", True) is not false %}checked{% endif %}>
+          <label class="form-check-label" for="support_plane_mishaps">
+            💥 Parfois une panne pour rire (1 vol sur 8 : crash ; 1 sur 8 : moteur en feu), puis une bulle
+            « Aidez-nous à réparer l'avion » qui ouvre ce lien.
+          </label>
+        </div>
+      </div>
       <div class="col-sm-8">
         <label class="form-label" for="support_plane_hours">Fréquence de l'avion (pour chaque visiteur)</label>
         <select class="form-select" id="support_plane_hours" name="support_plane_hours">

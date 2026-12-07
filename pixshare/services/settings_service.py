@@ -30,6 +30,7 @@ DEFAULT_SETTINGS = {
     # Petit avion « Soutenez PixShare » (une fois par jour et par visiteur), si un lien de dons existe.
     "support_plane": True,
     "support_plane_hours": 24,   # temps minimum entre deux passages pour un même visiteur (0 = à chaque page)
+    "support_plane_mishaps": True,   # parfois une panne pour rire (crash ou moteur en feu)
     "thumbnail_retention_hours": 24,
     "keep_thumbnails": True,
     # Modération NudeNet. None = valeur de l'environnement (NSFW_*), tant que l'admin n'a rien enregistré.
@@ -198,6 +199,7 @@ def save_settings(settings: dict) -> dict:
     clean_settings["support_url"] = clean_support_url(settings.get("support_url", current.get("support_url", "")))
     clean_settings["support_plane"] = settings.get("support_plane", current.get("support_plane", True)) is not False
     clean_settings["support_plane_hours"] = get_plane_hours(settings.get("support_plane_hours", current.get("support_plane_hours")))
+    clean_settings["support_plane_mishaps"] = settings.get("support_plane_mishaps", current.get("support_plane_mishaps", True)) is not False
     max_life = settings.get("max_lifetime_minutes", current.get("max_lifetime_minutes"))
     clean_settings["max_lifetime_minutes"] = get_valid_max_lifetime(max_life)
     clean_settings["season_theme"] = clean_choice(settings.get("season_theme", current.get("season_theme", "")))

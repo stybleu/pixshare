@@ -212,6 +212,7 @@ def create_app(config_overrides: dict | None = None) -> Flask:
                 "support_url": get_support_url(),
                 "support_plane_on": settings.get("support_plane", True) is not False,
                 "support_plane_hours": settings.get("support_plane_hours", 24),
+                "support_plane_mishaps": settings.get("support_plane_mishaps", True) is not False,
             }
         except Exception:
             return {"season_theme": "", "season_message": "", "sky_on": False, "support_url": "", "support_plane_on": False}

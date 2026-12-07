@@ -799,6 +799,7 @@ def admin_support_settings():
     current["support_url"] = url
     current["support_plane"] = request.form.get("support_plane") == "1"
     current["support_plane_hours"] = request.form.get("support_plane_hours")
+    current["support_plane_mishaps"] = request.form.get("support_plane_mishaps") == "1"
     save_settings(current)
     flash("Bouton « Soutenir » enregistré ✅" if url else "Bouton « Soutenir » retiré.", "success")
     return redirect(url_for("admin.admin_settings") + "#soutien")

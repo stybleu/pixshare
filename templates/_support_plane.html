@@ -2,8 +2,10 @@
    Au plus une fois par période choisie dans l'admin (par visiteur), quelques secondes après l'arrivée ; jamais dans l'admin,
    ni pendant un recadrage ou une numérisation, ni si le visiteur a demandé moins d'animations.
    Un appui sur la banderole ouvre la page de dons. Il ne passe jamais au même endroit : hauteur, sens,
-   montée ou descente et vitesse changent à chaque fois (jamais à la hauteur du passage précédent). #}
-{% macro support_plane(url, on, every_hours=24) %}
+   montée ou descente et vitesse changent à chaque fois (jamais à la hauteur du passage précédent).
+   Pour rire (réglable dans l'admin) : parfois une panne, crash ou moteur en feu, et une bulle « aidez-nous à réparer ». #}
+{% macro support_plane(url, on, every_hours=24, mishaps=True) %}
+{% set fr = (current_lang or 'fr') == 'fr' %}
 {% if url and on and not (request.endpoint or '').startswith('admin.') %}
 <style>
   /* petit, mais au premier plan : au-dessus de tout le site */
@@ -23,6 +25,22 @@
   @keyframes plane-bob{ 0%,100%{ transform: translateY(0); } 50%{ transform: translateY(-6px); } }
   @keyframes plane-wave{ 0%,100%{ transform: skewY(0deg); } 50%{ transform: skewY(-2deg); } }
   @keyframes plane-prop{ 0%{ transform: scaleY(1); } 50%{ transform: scaleY(.15); } 100%{ transform: scaleY(1); } }
+  /* pannes pour rire : flammes, fumée, bulle « aidez-nous à réparer » */
+  .plane-fire{ display: none; }
+  .plane-fly.fire .plane-fire{ display: inline; }
+  .plane-flame{ animation: plane-flicker .18s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 100% 50%; }
+  .plane-flame.f2{ animation-duration: .23s; }
+  @keyframes plane-flicker{ from{ transform: scale(1, 1); opacity: 1; } to{ transform: scale(.7, 1.25); opacity: .8; } }
+  .plane-fly.fire .plane-bob{ animation: plane-wobble .5s ease-in-out infinite; }
+  @keyframes plane-wobble{ 0%,100%{ transform: translateY(0) rotate(0deg); } 50%{ transform: translateY(-4px) rotate(-3deg); } }
+  .plane-puff{ position: fixed; z-index: 2499; width: 14px; height: 14px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle at 35% 35%, #f3f4f6, #6b7280); }
+  .plane-puff.dark{ background: radial-gradient(circle at 35% 35%, #6b7280, #1f2937); }
+  .plane-oops{ position: fixed; z-index: 2500; max-width: min(80vw, 300px); padding: 8px 12px; border-radius: 14px;
+    background: #fffdf7; color: #9a3412; font: 600 14px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
+    box-shadow: 0 6px 18px rgba(0,0,0,.18); text-decoration: none; animation: plane-oops 7s ease forwards; }
+  .plane-oops:hover{ color: #c2410c; }
+  @keyframes plane-oops{ 0%{ opacity: 0; transform: translateY(8px) scale(.9); } 8%,85%{ opacity: 1; transform: none; } 100%{ opacity: 0; } }
   @media (prefers-reduced-motion: reduce){ .plane-fly{ display: none; } }
   body.crop-open .plane-fly, body.doc-open .plane-fly{ display: none; }
 </style>
@@ -46,6 +64,10 @@
         <path d="M268 34 L300 34" stroke="#93c5fd" stroke-width="2" stroke-linecap="round"/>  <!-- reflet -->
         <path d="M296 40 L318 40 L306 60 L294 60 Z" fill="#1d4ed8"/>                        <!-- aile -->
         <path d="M318 31 Q330 31 334 39 L318 39 Z" fill="#dbeafe"/>                        <!-- verrière -->
+        <g class="plane-fire">                                                              <!-- moteur en feu -->
+          <path class="plane-flame" d="M338 33 Q322 26 300 34 Q316 36 312 40 Q322 40 338 46 Z" fill="#f97316"/>
+          <path class="plane-flame f2" d="M338 35 Q326 31 312 37 Q322 39 320 41 Q328 41 338 44 Z" fill="#fde047"/>
+        </g>
         <circle cx="342" cy="40" r="3" fill="#f59e0b"/>
         <rect class="plane-prop" x="341" y="26" width="3" height="28" rx="1.5" fill="#374151"/>
       </g>
@@ -86,8 +108,80 @@
       } catch (e) {}
       plane.hidden = false;
       plane.classList.add("go");
-      plane.addEventListener("animationend", function (e) { if (e.target === plane) plane.remove(); });
+      const seconds = parseFloat(plane.style.animationDuration) || 15;
+      const luck = {{ 'Math.random()' if mishaps else '1' }};    // 1 vol sur 8 : crash ; 1 sur 8 : moteur en feu
+      if (luck < 0.125) setTimeout(crash, seconds * (0.35 + Math.random() * 0.25) * 1000);
+      else if (luck < 0.25) setTimeout(onFire, seconds * (0.15 + Math.random() * 0.2) * 1000);
+      plane.addEventListener("animationend", function (e) {
+        if (e.target !== plane) return;
+        if (plane.classList.contains("fire")) {                 // il a tenu jusqu'au bout, en fumant
+          const r = plane.getBoundingClientRect();
+          oops({{ ("Ça chauffe ! 🔥 Aidez-nous à réparer le moteur" if fr else "It's getting hot! 🔥 Help us fix the engine") | tojson }},
+               plane.classList.contains("rtl") ? 12 : window.innerWidth - 12, r.top + r.height + 8, !plane.classList.contains("rtl"));
+        }
+        plane.remove();
+      });
     }, 6000);
+  }
+
+  // ---------- pannes pour rire ----------
+  const ltr = function () { return !plane.classList.contains("rtl"); };
+  function engine() {                                           // position du moteur (le nez de l'avion)
+    const r = plane.getBoundingClientRect();
+    return { x: ltr() ? r.right - r.width * 0.1 : r.left + r.width * 0.1, y: r.top + r.height * 0.5 };
+  }
+  function puff(dark) {
+    if (!plane.isConnected) return;
+    const p = engine(), d = document.createElement("div");
+    d.className = "plane-puff" + (dark ? " dark" : "");
+    d.style.left = p.x + "px"; d.style.top = p.y + "px";
+    document.body.appendChild(d);
+    const dx = (ltr() ? -1 : 1) * (20 + Math.random() * 30), dy = -10 - Math.random() * 25;
+    d.animate([{ opacity: .8, transform: "translate(-50%, -50%) scale(.5)" },
+               { opacity: 0, transform: "translate(-50%, -50%) translate(" + dx + "px, " + dy + "px) scale(2.2)" }],
+              { duration: 1400, easing: "ease-out" }).onfinish = function () { d.remove(); };
+  }
+  function smoke(dark, every) {
+    const timer = setInterval(function () { if (plane.isConnected) puff(dark); else clearInterval(timer); }, every);
+    return timer;
+  }
+  function oops(text, x, y, fromRight) {
+    const a = document.createElement("a");
+    a.className = "plane-oops"; a.href = {{ url | tojson }}; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.textContent = text;
+    document.body.appendChild(a);
+    const w = a.offsetWidth, h = a.offsetHeight;
+    a.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, fromRight ? x - w : x)) + "px";
+    a.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, y)) + "px";
+    a.addEventListener("animationend", function () { a.remove(); });
+  }
+  function onFire() {
+    if (!plane.isConnected) return;
+    plane.classList.add("fire");
+    smoke(true, 140);
+  }
+  function crash() {
+    if (!plane.isConnected) return;
+    const m = getComputedStyle(plane).transform;
+    plane.classList.remove("go");                               // l'avion s'arrête net…
+    plane.style.animation = "none";
+    plane.style.transform = m === "none" ? "" : m;
+    const base = m === "none" ? "" : m + " ", dir = ltr() ? 1 : -1;
+    const timer = smoke(false, 110);
+    plane.animate([{ transform: base + "rotate(0deg)" }, { transform: base + "rotate(" + (-5 * dir) + "deg)" },
+                   { transform: base + "rotate(" + (6 * dir) + "deg)" }, { transform: base + "rotate(0deg)" }],
+                  { duration: 700 }).onfinish = function () {     // …le moteur tousse…
+      const dive = plane.animate([{ transform: base + "rotate(0deg)" },
+                                  { transform: base + "translate(" + (dir * 140) + "px, " + (window.innerHeight + 120) + "px) rotate(" + (dir * 55) + "deg)" }],
+                                 { duration: 1700, easing: "cubic-bezier(.5, 0, .9, .6)", fill: "forwards" });
+      dive.onfinish = function () {                             // …et pique du nez hors de l'écran
+        const r = plane.getBoundingClientRect();
+        clearInterval(timer);
+        plane.remove();
+        oops({{ ("Oups ! Aidez-nous à réparer l'avion 😅" if fr else "Oops! Help us fix the plane 😅") | tojson }},
+             r.left + r.width / 2, window.innerHeight - 70, false);
+      };
+    };
   }
 }
 </script>
