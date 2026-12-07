@@ -74,18 +74,24 @@ def test_browser_script_uses_same_filter_list():
 
 # ---------- envoi ----------
 
-def test_filter_is_for_members_only(make_app, mails):
+def test_visitors_get_basic_filters_members_get_all(make_app, mails):
     app = no_guest_pass(make_app())
     guest = app.test_client()
-    assert 'name="photo_filter"' not in guest.get("/").get_data(as_text=True)
-    upload(guest, "invite.jpg", data=jpeg(Image.new("RGB", (60, 40), (200, 60, 30))), photo_filter="noir_blanc")
+    page = guest.get("/").get_data(as_text=True)
+    assert 'data-filter="noir_blanc"' in page and 'data-filter="vintage"' not in page and 'id="docStart"' in page
+    upload(guest, "invite.jpg", data=jpeg(Image.new("RGB", (60, 40), (200, 60, 30))), photo_filter="vintage")
     meta = next(m for m in records(app).values() if m["original_name"] == "invite.jpg")
     r, g, b = stored_image(app, meta).convert("RGB").getpixel((30, 20))
-    assert abs(r - b) > 100 and not meta.get("photo_filter")   # ignoré sans compte
+    assert abs(r - b) > 100 and not meta.get("photo_filter")   # filtre des comptes : ignoré sans compte
+    upload(guest, "invite-nb.jpg", data=jpeg(Image.new("RGB", (60, 40), (200, 60, 30))), photo_filter="noir_blanc")
+    meta = next(m for m in records(app).values() if m["original_name"] == "invite-nb.jpg")
+    r, g, b = stored_image(app, meta).convert("RGB").getpixel((30, 20))
+    assert abs(r - b) <= 3 and meta["photo_filter"] == "noir_blanc"   # filtre simple : permis sans compte
 
     user = member(app.test_client(), mails)
     page = user.get("/").get_data(as_text=True)
-    assert 'name="photo_filter"' in page and "js/filtres.js" in page and 'data-filter="document"' in page
+    assert 'data-filter="vintage"' in page and "js/filtres.js" in page and 'id="docStart"' in page
+    assert 'data-filter="document"' not in page                         # la numérisation est à part
     upload(user, "membre.jpg", data=jpeg(Image.new("RGB", (60, 40), (200, 60, 30))),
            photo_filter="noir_blanc", filter_strength="100")
     meta = next(m for m in records(app).values() if m["original_name"] == "membre.jpg")
@@ -109,14 +115,14 @@ def test_document_upload_gives_pdf(make_app, mails):
     assert user.get("/download/inexistant.pdf").status_code == 404
 
 
-def test_document_tools_need_account_and_csrf(make_app, mails):
+def test_document_tools_open_to_all_but_need_csrf(make_app, mails):
     app = no_guest_pass(make_app())
     data = jpeg(sheet_photo())
     guest = app.test_client()
     token = csrf(guest)
     resp = guest.post("/outils/document/coins", data={"csrf_token": token, "image": (io.BytesIO(data), "a.jpg")},
                       content_type="multipart/form-data")
-    assert resp.status_code == 403
+    assert resp.status_code == 200 and resp.get_json()["found"] is True   # numérisation ouverte à tous
 
     user = member(app.test_client(), mails)
     resp = user.post("/outils/document/coins", data={"image": (io.BytesIO(data), "a.jpg")},

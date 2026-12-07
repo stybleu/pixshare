@@ -56,7 +56,7 @@ def test_simple_uploads_are_free_and_options_use_the_counter(make_app):
     page = guest.get("/").get_data(as_text=True)
     assert "Utilisées." in page and "Rechargées à" in page
 
-    resp = upload(guest, "deuxieme.jpg", data=jpeg(), photo_filter="noir_blanc")
+    resp = upload(guest, "deuxieme.jpg", data=jpeg(), photo_filter="vintage")
     assert resp.status_code == 302
     assert not any(m["original_name"] == "deuxieme.jpg" for m in records(app).values())   # refusé, rien d'enregistré
     with guest.session_transaction() as s:
@@ -71,8 +71,8 @@ def test_guest_filter_and_document_work_with_the_counter(make_app):
     app = make_app()
     settings(app, guest_pass_per_hour=2)
     guest = app.test_client()
-    upload(guest, "nb.jpg", data=jpeg(), photo_filter="noir_blanc")
-    assert meta(app, "nb.jpg")["photo_filter"] == "noir_blanc"
+    upload(guest, "nb.jpg", data=jpeg(), photo_filter="vintage")
+    assert meta(app, "nb.jpg")["photo_filter"] == "vintage"
     resp = guest.post("/outils/document/coins", data={"csrf_token": csrf(guest), "image": (io.BytesIO(jpeg()), "a.jpg")},
                       content_type="multipart/form-data")
     assert resp.status_code == 200                 # l'aperçu du scanner ne consomme rien

@@ -78,12 +78,35 @@
     box-shadow: 0 .125rem .25rem rgba(0,0,0,.075);
   }
 
-  .df .preview-box.cropping canvas{ max-height: 62vh; }
+  /* Recadrage et numérisation : écran dédié, en plein écran, pour plus de place et de précision */
+  .df .preview-box.cropping, .df .preview-box.doc-editing{
+    position: fixed; inset: 0; z-index: 2000; margin: 0; overflow-y: auto;
+    padding: 12px 10px calc(14px + env(safe-area-inset-bottom));
+    background: #111; color: #fff; display: flex !important; flex-direction: column; align-items: center;
+    justify-content: center; justify-content: safe center; gap: 12px;
+  }
+  .df .preview-box.cropping > .text-muted:first-child, .df .preview-box.doc-editing > .text-muted:first-child,
+  .df .preview-box.cropping .doc-bar{ display: none; }
+  .df .preview-box.cropping canvas, .df .preview-box.doc-editing canvas{
+    max-width: calc(100vw - 40px); max-height: calc(100vh - 210px); max-height: calc(100dvh - 210px);
+    border-radius: 0; box-shadow: none;
+  }
+  .df .preview-box.cropping .crop-bar, .df .preview-box.doc-editing .doc-bar{ margin-top: 0; width: 100%; max-width: 560px; }
+  .df .preview-box.cropping .text-muted, .df .preview-box.doc-editing .text-muted{ color: rgba(255, 255, 255, .75) !important; }
+  .df .preview-box.cropping .crop-ratio{ background: #222; border-color: #555; color: #eee; }
+  .df .preview-box.cropping .crop-ratio.active{ background: #4f46e5; border-color: #4f46e5; color: #fff; }
+  .df .preview-box.cropping .btn-outline-secondary, .df .preview-box.doc-editing .btn-outline-secondary{ color: #eee; border-color: #888; }
+  .df .preview-box.doc-editing .doc-preview{ max-height: 45vh; }
+  .doc-bar{ margin-top: 10px; }
+  body.crop-open, body.doc-open{ overflow: hidden; }
+  body.crop-open main, body.doc-open main{ z-index: 2000; }   /* au-dessus de l'en-tête et du pied de page */
   .crop-overlay { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; overflow: visible; }
   .crop-shade { fill: rgba(0, 0, 0, .5); }
   .crop-rect { fill: transparent; stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; cursor: move; }
   .crop-grid line { stroke: rgba(255, 255, 255, .55); stroke-width: 1; vector-effect: non-scaling-stroke; }
   .crop-handle { fill: #fff; stroke: #4f46e5; stroke-width: 3; vector-effect: non-scaling-stroke; }
+  .crop-edge[data-c="n"], .crop-edge[data-c="s"] { cursor: ns-resize; }
+  .crop-edge[data-c="e"], .crop-edge[data-c="w"] { cursor: ew-resize; }
   .crop-bar { margin-top: 10px; }
   .crop-ratios { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
   .crop-ratio { border: 1px solid #ced4da; background: #fff; }
@@ -203,20 +226,20 @@
               <div class="small text-muted mb-2">{{ _("image_preview") }}</div>
               <div class="preview-stage" id="previewStage">
                 <canvas id="previewCanvas"></canvas>
-                <svg id="cropOverlay" class="crop-overlay" hidden aria-label="Zone à garder : déplacez le cadre ou ses coins">
+                <svg id="cropOverlay" class="crop-overlay" hidden aria-label="Zone à garder : déplacez le cadre, ses coins ou ses bords">
                   <path id="cropShade" class="crop-shade" fill-rule="evenodd" d=""></path>
                   <rect id="cropRect" class="crop-rect" x="0" y="0" width="0" height="0"></rect>
                   <g id="cropGrid" class="crop-grid"></g>
                   <circle class="crop-handle" r="13" data-c="nw"></circle><circle class="crop-handle" r="13" data-c="ne"></circle>
                   <circle class="crop-handle" r="13" data-c="se"></circle><circle class="crop-handle" r="13" data-c="sw"></circle>
+                  <rect class="crop-handle crop-edge" width="34" height="12" rx="6" data-c="n"></rect><rect class="crop-handle crop-edge" width="34" height="12" rx="6" data-c="s"></rect>
+                  <rect class="crop-handle crop-edge" width="12" height="34" rx="6" data-c="e"></rect><rect class="crop-handle crop-edge" width="12" height="34" rx="6" data-c="w"></rect>
                 </svg>
-                {% if account or admin or guest_pass %}
                 <svg id="docOverlay" class="doc-overlay" hidden aria-label="Coins de la page : faites-les glisser">
                   <polygon id="docPoly" points=""></polygon>
                   <circle class="doc-handle" r="14" data-i="0"></circle><circle class="doc-handle" r="14" data-i="1"></circle>
                   <circle class="doc-handle" r="14" data-i="2"></circle><circle class="doc-handle" r="14" data-i="3"></circle>
                 </svg>
-                {% endif %}
               </div>
               <img id="previewImg" src="" alt="{{ _('image_preview') }}" style="display:none;">
               <input type="hidden" name="crop_box" id="cropBox" value="">
@@ -232,9 +255,36 @@
                     <button type="button" class="btn btn-sm crop-ratio{% if not r %} active{% endif %}" role="radio" aria-checked="{{ 'true' if not r else 'false' }}" data-ratio="{{ r }}">{{ label }}</button>
                     {% endfor %}
                   </div>
-                  <div class="small text-muted my-1">Faites glisser le cadre ou ses coins avec le doigt.</div>
+                  <div class="small text-muted my-1">Faites glisser le cadre ou ses coins avec le doigt. Les bords changent seulement la largeur ou la hauteur.</div>
                   <button type="button" class="btn btn-sm btn-primary" id="cropOk">✓ Garder cette zone</button>
                   <button type="button" class="btn btn-sm btn-outline-secondary" id="cropCancel">Annuler</button>
+                </div>
+              </div>
+              <div id="docBar" class="doc-bar" hidden>
+                <div id="docIdle">
+                  <button type="button" class="btn btn-sm btn-outline-primary" id="docStart">📄 Numériser un document</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" id="docClear" hidden>✕ Annuler la numérisation</button>
+                  <div class="small text-muted mt-1" id="docInfo" hidden>📄 La page sera redressée à l'envoi, et la page de partage proposera aussi un PDF.</div>
+                </div>
+                <div id="docEdit" class="doc-box" hidden>
+                  <div class="small mb-2" id="docHint">Recherche de la page…</div>
+                  <div class="btn-group btn-group-sm w-100" role="group" aria-label="Rendu du document">
+                    <input type="radio" class="btn-check" name="doc_mode" id="docModeScan" value="scan" checked>
+                    <label class="btn btn-outline-primary" for="docModeScan">Scan</label>
+                    <input type="radio" class="btn-check" name="doc_mode" id="docModeGris" value="gris">
+                    <label class="btn btn-outline-primary" for="docModeGris">Gris</label>
+                    <input type="radio" class="btn-check" name="doc_mode" id="docModeCouleur" value="couleur">
+                    <label class="btn btn-outline-primary" for="docModeCouleur">Couleur</label>
+                    <input type="radio" class="btn-check" name="doc_mode" id="docModeTelle" value="telle">
+                    <label class="btn btn-outline-primary" for="docModeTelle">Telle quelle</label>
+                  </div>
+                  <input type="hidden" name="doc_corners" id="docCorners" value="">
+                  <button type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2" id="docPreviewBtn">👁️ Voir la page redressée</button>
+                  <img id="docPreviewImg" class="doc-preview mt-2" alt="Page redressée" hidden>
+                  <div class="mt-2">
+                    <button type="button" class="btn btn-sm btn-primary" id="docOk">✓ Valider</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="docCancel">Annuler</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -262,13 +312,14 @@
                   </details>
                 </div>
 
-                {% if account or admin or guest_pass %}
                 <div class="col-12" id="filterBox">
                   <div class="small fw-semibold mb-1">🎨 Filtres</div>
                   <div class="filter-strip" id="filterStrip" role="radiogroup" aria-label="Filtres photo">
+                    {# Sans compte : les filtres les plus simples (même liste que BASIC_FILTERS côté serveur) #}
                     {% for key, label in [("", "Original"), ("noir_blanc", "Noir et blanc"), ("dramatique", "Dramatique"),
                                           ("retro", "Rétro"), ("vintage", "Vintage"), ("intense", "Intense"),
-                                          ("chaud", "Chaud"), ("froid", "Froid"), ("doux", "Doux"), ("document", "📄 Document")] %}
+                                          ("chaud", "Chaud"), ("froid", "Froid"), ("doux", "Doux")]
+                       if account or admin or guest_pass or key in ("", "noir_blanc", "chaud", "froid") %}
                     <button type="button" class="filter-chip{% if not key %} active{% endif %}" role="radio" aria-checked="{{ 'true' if not key else 'false' }}" data-filter="{{ key }}">
                       <canvas width="64" height="64" aria-hidden="true"></canvas><span>{{ label }}</span>
                     </button>
@@ -279,22 +330,8 @@
                     <label class="form-label small mb-0" for="filterStrength">Intensité : <strong id="filterStrengthValue">100</strong> %</label>
                     <input id="filterStrength" type="range" name="filter_strength" min="0" max="100" step="5" value="100" class="form-range">
                   </div>
-                  <div id="docBox" class="doc-box mt-2" hidden>
-                    <div class="small text-muted mb-2" id="docHint">Recherche de la page…</div>
-                    <div class="btn-group btn-group-sm w-100" role="group" aria-label="Rendu du document">
-                      <input type="radio" class="btn-check" name="doc_mode" id="docModeScan" value="scan" checked>
-                      <label class="btn btn-outline-primary" for="docModeScan">Scan</label>
-                      <input type="radio" class="btn-check" name="doc_mode" id="docModeGris" value="gris">
-                      <label class="btn btn-outline-primary" for="docModeGris">Gris</label>
-                      <input type="radio" class="btn-check" name="doc_mode" id="docModeCouleur" value="couleur">
-                      <label class="btn btn-outline-primary" for="docModeCouleur">Couleur</label>
-                    </div>
-                    <input type="hidden" name="doc_corners" id="docCorners" value="">
-                    <button type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2" id="docPreviewBtn">👁️ Voir la page redressée</button>
-                    <img id="docPreviewImg" class="doc-preview mt-2" alt="Page redressée" hidden>
-                    <div class="form-text">Après l'envoi, la page de partage propose aussi le document en PDF.</div>
-                  </div>
                 </div>
+                {% if account or admin or guest_pass %}
                 <div class="col-12">
                 <div class="form-check">
                   <input class="form-check-input" type="checkbox" name="enhance_quality" value="1" id="enhanceQuality">
@@ -1028,6 +1065,7 @@ function copyById(id){
   let cropDraft = null;     // cadre en cours de réglage
   let cropRatio = 0;        // largeur / hauteur en pixels (0 = libre)
   let cropEditing = false;
+  let cropHistory = false;  // écran de recadrage ouvert : une entrée d'historique, le bouton retour le ferme
   const CROP_MIN = 0.04;
 
   function baseW() { return Math.max(1, Math.round(originalWidth * (cropBox ? cropBox.w : 1))); }
@@ -1052,6 +1090,8 @@ function copyById(id){
     if (cropBox) cropInfo.textContent = "Zone gardée : " + baseW() + " × " + baseH() + " px";
     cropOverlay.toggleAttribute("hidden", !cropEditing);
     if (previewBox) previewBox.classList.toggle("cropping", cropEditing);
+    document.body.classList.toggle("crop-open", cropEditing);
+    if (!cropEditing && cropHistory) { cropHistory = false; history.back(); }
     cropField.value = cropBox ? [cropBox.x, cropBox.y, cropBox.w, cropBox.h].map(function (v) { return v.toFixed(5); }).join(",") : "";
   }
 
@@ -1083,9 +1123,13 @@ function copyById(id){
       lines += '<line x1="' + x + '" y1="' + (y + h * i / 3) + '" x2="' + (x + w) + '" y2="' + (y + h * i / 3) + '"></line>';
     }
     document.getElementById("cropGrid").innerHTML = lines;
-    const pos = { nw: [x, y], ne: [x + w, y], se: [x + w, y + h], sw: [x, y + h] };
+    const pos = { nw: [x, y], ne: [x + w, y], se: [x + w, y + h], sw: [x, y + h],
+                  n: [x + w / 2, y], s: [x + w / 2, y + h], e: [x + w, y + h / 2], w: [x, y + h / 2] };
     Array.prototype.forEach.call(cropOverlay.querySelectorAll(".crop-handle"), function (c) {
-      const p = pos[c.getAttribute("data-c")]; c.setAttribute("cx", p[0]); c.setAttribute("cy", p[1]);
+      const p = pos[c.getAttribute("data-c")];
+      if (c.tagName.toLowerCase() === "rect") {   // poignée d'un bord : centrée sur le milieu du côté
+        c.setAttribute("x", p[0] - c.getAttribute("width") / 2); c.setAttribute("y", p[1] - c.getAttribute("height") / 2);
+      } else { c.setAttribute("cx", p[0]); c.setAttribute("cy", p[1]); }
     });
   }
 
@@ -1108,7 +1152,8 @@ function copyById(id){
       const b = cropOverlay.getBoundingClientRect();
       const px = (e.clientX - b.left) / b.width, py = (e.clientY - b.top) / b.height;
       const d = cropDraft;
-      const corners = { nw: [d.x, d.y], ne: [d.x + d.w, d.y], se: [d.x + d.w, d.y + d.h], sw: [d.x, d.y + d.h] };
+      const corners = { nw: [d.x, d.y], ne: [d.x + d.w, d.y], se: [d.x + d.w, d.y + d.h], sw: [d.x, d.y + d.h],
+                        n: [d.x + d.w / 2, d.y], s: [d.x + d.w / 2, d.y + d.h], e: [d.x + d.w, d.y + d.h / 2], w: [d.x, d.y + d.h / 2] };
       let mode = null, best = 34;
       Object.keys(corners).forEach(function (k) {
         const dist = Math.hypot((corners[k][0] - px) * b.width, (corners[k][1] - py) * b.height);
@@ -1116,7 +1161,7 @@ function copyById(id){
       });
       if (!mode && px > d.x && px < d.x + d.w && py > d.y && py < d.y + d.h) mode = "move";
       if (!mode) return;
-      const opposite = { nw: "se", ne: "sw", se: "nw", sw: "ne" }[mode];
+      const opposite = { nw: "se", ne: "sw", se: "nw", sw: "ne", n: "s", s: "n", e: "w", w: "e" }[mode];
       cropDrag = { mode: mode, px: px, py: py, start: Object.assign({}, d), anchor: opposite ? corners[opposite] : null };
       cropOverlay.setPointerCapture(e.pointerId);
       e.preventDefault();
@@ -1132,6 +1177,23 @@ function copyById(id){
           x: Math.max(0, Math.min(1 - s.w, s.x + px - cropDrag.px)),
           y: Math.max(0, Math.min(1 - s.h, s.y + py - cropDrag.py))
         });
+      } else if (cropDrag.mode.length === 1) {
+        // Bord : seulement la largeur (gauche, droite) ou seulement la hauteur (haut, bas).
+        // Avec un format imposé, l'autre côté suit, centré sur le cadre de départ.
+        const k = ratioK();
+        let x = s.x, y = s.y, w = s.w, h = s.h;
+        if (cropDrag.mode === "e" || cropDrag.mode === "w") {
+          const ax = cropDrag.anchor[0], dirX = px < ax ? -1 : 1;
+          w = Math.max(CROP_MIN, Math.min(dirX < 0 ? ax : 1 - ax, Math.abs(px - ax)));
+          if (k) { h = Math.min(1, w * k); w = h / k; y = Math.max(0, Math.min(1 - h, s.y + s.h / 2 - h / 2)); }
+          x = dirX < 0 ? ax - w : ax;
+        } else {
+          const ay = cropDrag.anchor[1], dirY = py < ay ? -1 : 1;
+          h = Math.max(CROP_MIN, Math.min(dirY < 0 ? ay : 1 - ay, Math.abs(py - ay)));
+          if (k) { w = Math.min(1, h / k); h = w * k; x = Math.max(0, Math.min(1 - w, s.x + s.w / 2 - w / 2)); }
+          y = dirY < 0 ? ay - h : ay;
+        }
+        cropDraft = { x: x, y: y, w: w, h: h };
       } else {
         const ax = cropDrag.anchor[0], ay = cropDrag.anchor[1];
         const dirX = px < ax ? -1 : 1, dirY = py < ay ? -1 : 1;
@@ -1160,7 +1222,16 @@ function copyById(id){
       cropEditing = true;
       syncCropBar();
       renderLivePreview();
-      previewBox.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (!cropHistory) { history.pushState({ pixCrop: true }, ""); cropHistory = true; }
+    });
+    // Bouton retour du téléphone (ou Échap) : l'écran se ferme sans rien changer, comme « Annuler ».
+    window.addEventListener("popstate", function () {
+      if (!cropHistory) return;
+      cropHistory = false;
+      if (cropEditing) { cropEditing = false; syncCropBar(); renderLivePreview(); }
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && cropEditing) document.getElementById("cropCancel").click();
     });
     cropClear.addEventListener("click", function () { setCrop(null); });
     document.getElementById("cropCancel").addEventListener("click", function () {
@@ -1829,25 +1900,20 @@ function copyById(id){
   setTimeout(check, 1500);
 })();
 </script>
-{% if account or admin or guest_pass %}
 <script src="{{ url_for('static', filename='js/filtres.js') }}"></script>
 <script>
 (function () {
   "use strict";
-  // Filtres photo et mode Document (membres). L'aperçu utilise les mêmes formules que le serveur.
+  // Filtres photo : tous pour les comptes, les plus simples sans compte (le serveur applique la même règle).
+  // L'aperçu utilise les mêmes formules que le serveur.
   var strip = document.getElementById("filterStrip");
   var field = document.getElementById("photoFilter");
   var strengthBox = document.getElementById("filterStrengthBox"), strength = document.getElementById("filterStrength");
   var strengthOut = document.getElementById("filterStrengthValue");
-  var docBox = document.getElementById("docBox"), docHint = document.getElementById("docHint");
-  var overlay = document.getElementById("docOverlay"), poly = document.getElementById("docPoly");
-  var cornersField = document.getElementById("docCorners");
-  var previewBtn = document.getElementById("docPreviewBtn"), previewOut = document.getElementById("docPreviewImg");
-  var input = document.getElementById("fileInput"), form = document.getElementById("uploadForm");
+  var input = document.getElementById("fileInput");
   var canvas = document.getElementById("previewCanvas");
   if (!strip || !field || !window.PixFilters || !canvas) return;
-  var csrf = (form.querySelector("input[name=csrf_token]") || {}).value || "";
-  var current = "", corners = null, lastSource = null, smallBlob = null;
+  var current = "", lastSource = null;
 
   function isSingleImage() {
     var f = input.files && input.files[0];
@@ -1855,9 +1921,9 @@ function copyById(id){
   }
   function sync() {
     var box = document.getElementById("filterBox");
-    if (box) box.hidden = !isSingleImage();
+    if (box) box.hidden = !isSingleImage() || current === "document";   // page numérisée : pas de filtre en plus
   }
-  input.addEventListener("change", function () { setFilter(""); corners = null; smallBlob = null; sync(); });
+  input.addEventListener("change", function () { setFilter(""); sync(); });
   sync();
 
   // Aperçu filtré : appelé par l'aperçu du formulaire à chaque redessin.
@@ -1868,7 +1934,6 @@ function copyById(id){
       PixFilters.apply(data, current, parseInt(strength.value, 10));
       ctx.putImageData(data, 0, 0);
     }
-    placeOverlay();
   };
   function redraw() { canvas.dispatchEvent(new CustomEvent("pix-redraw", { bubbles: true })); if (window.PixRenderPreview) window.PixRenderPreview(); }
 
@@ -1877,8 +1942,7 @@ function copyById(id){
       var c = chip.querySelector("canvas"), x = c.getContext("2d"), s = Math.min(source.width, source.height);
       x.drawImage(source, (source.width - s) / 2, (source.height - s) / 2, s, s, 0, 0, 64, 64);
       var name = chip.getAttribute("data-filter");
-      if (name && name !== "document") { var d = x.getImageData(0, 0, 64, 64); PixFilters.apply(d, name, 100); x.putImageData(d, 0, 0); }
-      if (name === "document") { x.fillStyle = "rgba(255,255,255,.55)"; x.fillRect(0, 0, 64, 64); x.font = "30px sans-serif"; x.textAlign = "center"; x.fillText("📄", 32, 43); }
+      if (name) { var d = x.getImageData(0, 0, 64, 64); PixFilters.apply(d, name, 100); x.putImageData(d, 0, 0); }
     });
   }
 
@@ -1890,26 +1954,75 @@ function copyById(id){
       chip.classList.toggle("active", on); chip.setAttribute("aria-checked", on ? "true" : "false");
     });
     strengthBox.hidden = !current || current === "document";
-    docBox.hidden = current !== "document";
-    overlay.toggleAttribute("hidden", current !== "document");   // (un SVG n'a pas la propriété .hidden)
-    previewOut.hidden = true;
-    if (current === "document" && !corners) findCorners();
-    if (window.PixCrop) { if (current === "document") window.PixCrop.reset(); else window.PixCrop.sync(); }
+    sync();
+    if (window.PixCrop) window.PixCrop.sync();
     redraw();
   }
+  window.PixFilterSet = setFilter;   // la numérisation passe par ici (« document » remplace les filtres)
   strip.addEventListener("click", function (e) {
     var chip = e.target.closest(".filter-chip");
     if (chip) setFilter(chip.getAttribute("data-filter"));
   });
   strength.addEventListener("input", function () { strengthOut.textContent = strength.value; redraw(); });
+})();
+</script>
+<script>
+(function () {
+  "use strict";
+  // Numérisation d'une page, pour tous et à part des filtres : un écran plein écran pour placer
+  // les 4 coins avec précision. Les coins trouvés par le serveur se déplacent au doigt.
+  var bar = document.getElementById("docBar"), idle = document.getElementById("docIdle"), edit = document.getElementById("docEdit");
+  var startBtn = document.getElementById("docStart"), clearBtn = document.getElementById("docClear"), info = document.getElementById("docInfo");
+  var hint = document.getElementById("docHint"), okBtn = document.getElementById("docOk"), cancelBtn = document.getElementById("docCancel");
+  var overlay = document.getElementById("docOverlay"), poly = document.getElementById("docPoly");
+  var cornersField = document.getElementById("docCorners"), field = document.getElementById("photoFilter");
+  var previewBtn = document.getElementById("docPreviewBtn"), previewOut = document.getElementById("docPreviewImg");
+  var input = document.getElementById("fileInput"), form = document.getElementById("uploadForm");
+  var canvas = document.getElementById("previewCanvas"), box = document.getElementById("previewBox");
+  if (!bar || !overlay || !field || !canvas || !box || !form) return;
+  var csrf = (form.querySelector("input[name=csrf_token]") || {}).value || "";
+  var DEFAULT = [[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]];
+  var corners = null, source = null, smallBlob = null, active = false, editing = false, inHistory = false, saved = null;
 
-  // ---------- document : coins trouvés par le serveur, déplaçables au doigt ----------
+  function currentMode() { return (form.querySelector("input[name=doc_mode]:checked") || {}).value || "scan"; }
+  function setMode(v) { var r = form.querySelector('input[name=doc_mode][value="' + v + '"]'); if (r) r.checked = true; }
+  function setFilter(name) { if (window.PixFilterSet) window.PixFilterSet(name); else field.value = name; }
+  function rerender() { if (window.PixRenderPreview) window.PixRenderPreview(); requestAnimationFrame(placeOverlay); }
+  function isSingleImage() {
+    var f = input.files && input.files[0];
+    return input.files && input.files.length === 1 && f && /^image\/(jpeg|png|webp|tiff|heic|heif|bmp)/i.test(f.type || "");
+  }
+  function sync() {
+    bar.hidden = !(isSingleImage() && source);
+    idle.hidden = editing;
+    edit.hidden = !editing;
+    clearBtn.hidden = !active;
+    info.hidden = !active;
+    startBtn.textContent = active ? "📄 Modifier la numérisation" : "📄 Numériser un document";
+    overlay.toggleAttribute("hidden", !editing);   // (un SVG n'a pas la propriété .hidden)
+    box.classList.toggle("doc-editing", editing);
+    document.body.classList.toggle("doc-open", editing);
+    if (!editing && inHistory) { inHistory = false; history.back(); }
+  }
+
+  // L'aperçu du formulaire nous donne la photo à chaque redessin.
+  var previousHook = window.PixPreviewHook;
+  window.PixPreviewHook = function (ctx, w, h, src) {
+    if (previousHook) previousHook(ctx, w, h, src);
+    if (src !== source) { source = src; smallBlob = null; sync(); }
+    placeOverlay();
+  };
+  input.addEventListener("change", function () {
+    corners = null; smallBlob = null; source = null; active = false; editing = false; previewOut.hidden = true; sync();
+  });
+  sync();
+
   function smallImage() {
     if (smallBlob) return Promise.resolve(smallBlob);
     return new Promise(function (resolve) {
-      var src = lastSource, k = Math.min(1, 1400 / Math.max(src.width, src.height));
-      var c = document.createElement("canvas"); c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
-      c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+      var k = Math.min(1, 1400 / Math.max(source.width, source.height));
+      var c = document.createElement("canvas"); c.width = Math.round(source.width * k); c.height = Math.round(source.height * k);
+      c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
       c.toBlob(function (b) { smallBlob = b; resolve(b); }, "image/jpeg", 0.85);
     });
   }
@@ -1921,16 +2034,23 @@ function copyById(id){
     });
   }
   function findCorners() {
-    if (!lastSource) return;
-    docHint.textContent = "Recherche de la page…";
+    if (!source) return;
+    hint.textContent = "Recherche de la page…";
     post("{{ url_for('account.document_corners') }}").then(function (r) { return r.json(); }).then(function (res) {
-      corners = res.corners || [[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]];
-      docHint.textContent = res.found ? "✅ Page trouvée. Ajustez un coin du doigt si besoin."
-                                      : "Page non trouvée automatiquement : placez les 4 coins sur ceux de la feuille.";
+      corners = res.corners || DEFAULT.map(function (p) { return p.slice(); });
+      if (res.found) {
+        setMode(res.mode || "scan");
+        hint.textContent = res.mode === "telle"
+          ? "✅ Page trouvée. Elle est colorée : rendu « Telle quelle » conseillé. Ajustez un coin du doigt si besoin."
+          : "✅ Page trouvée. Ajustez un coin du doigt si besoin.";
+      } else {
+        hint.textContent = "Aucune page trouvée. La numérisation est faite pour les pages et les documents (feuille, flyer, carte…) : "
+          + "placez les 4 coins sur la page, ou appuyez sur Annuler.";
+      }
       saveCorners(); placeOverlay();
     }).catch(function () {
-      corners = [[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]];
-      docHint.textContent = "Placez les 4 coins sur ceux de la feuille."; saveCorners(); placeOverlay();
+      corners = DEFAULT.map(function (p) { return p.slice(); });
+      hint.textContent = "Placez les 4 coins sur ceux de la page."; saveCorners(); placeOverlay();
     });
   }
   function saveCorners() {
@@ -1938,14 +2058,52 @@ function copyById(id){
     previewOut.hidden = true;
   }
   function placeOverlay() {
-    if (!overlay || overlay.hasAttribute("hidden") || !corners) return;
+    if (overlay.hasAttribute("hidden") || !corners) return;
     var w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
     overlay.setAttribute("viewBox", "0 0 " + w + " " + h);
     poly.setAttribute("points", corners.map(function (p) { return (p[0] * w) + "," + (p[1] * h); }).join(" "));
     Array.prototype.forEach.call(overlay.querySelectorAll(".doc-handle"), function (hd) {
       var p = corners[+hd.getAttribute("data-i")]; hd.setAttribute("cx", p[0] * w); hd.setAttribute("cy", p[1] * h);
     });
   }
+
+  // ---------- ouvrir, valider, annuler ----------
+  startBtn.addEventListener("click", function () {
+    if (!source) return;
+    saved = { active: active, mode: currentMode(), filter: field.value,
+              corners: corners ? corners.map(function (p) { return p.slice(); }) : null };
+    if (window.PixCrop) window.PixCrop.reset();      // la page remplace le recadrage
+    setFilter("document");
+    editing = true;
+    sync();
+    if (!inHistory) { history.pushState({ pixDoc: true }, ""); inHistory = true; }
+    previewOut.hidden = true;
+    if (!corners) findCorners();
+    rerender();
+  });
+  okBtn.addEventListener("click", function () {
+    if (!corners) corners = DEFAULT.map(function (p) { return p.slice(); });
+    active = true; editing = false; saveCorners(); sync(); rerender();
+  });
+  function cancelEdit() {
+    editing = false;
+    if (saved && saved.active) { corners = saved.corners; setMode(saved.mode); saveCorners(); active = true; }
+    else { active = false; setFilter(saved && saved.filter !== "document" ? saved.filter : ""); }
+    sync(); rerender();
+  }
+  cancelBtn.addEventListener("click", cancelEdit);
+  clearBtn.addEventListener("click", function () { active = false; setFilter(""); sync(); rerender(); });
+  // Bouton retour du téléphone (ou Échap) : comme « Annuler ».
+  window.addEventListener("popstate", function () {
+    if (!inHistory) return;
+    inHistory = false;
+    if (editing) cancelEdit();
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && editing) cancelEdit(); });
+  window.addEventListener("resize", placeOverlay);
+
+  // ---------- coins au doigt ----------
   var dragging = -1;
   overlay.addEventListener("pointerdown", function (e) {
     if (!corners) return;
@@ -1961,18 +2119,16 @@ function copyById(id){
     placeOverlay();
   });
   overlay.addEventListener("pointerup", function () { if (dragging >= 0) { dragging = -1; saveCorners(); } });
-  window.addEventListener("resize", placeOverlay);
 
   previewBtn.addEventListener("click", function () {
     if (!corners) return;
-    var mode = (form.querySelector("input[name=doc_mode]:checked") || {}).value || "scan";
     previewBtn.disabled = true; previewBtn.textContent = "Préparation…";
-    post("{{ url_for('account.document_preview') }}", { corners: cornersField.value, mode: mode }).then(function (r) {
+    post("{{ url_for('account.document_preview') }}", { corners: cornersField.value, mode: currentMode() }).then(function (r) {
       if (!r.ok) throw new Error(); return r.blob();
     }).then(function (b) {
       // data: plutôt que blob: — la politique de sécurité du site n'autorise pas les images blob:.
       return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { previewOut.src = fr.result; previewOut.hidden = false; ok(); }; fr.readAsDataURL(b); });
-    }).catch(function () { docHint.textContent = "Aperçu impossible pour le moment : la page sera quand même redressée à l'envoi."; })
+    }).catch(function () { hint.textContent = "Aperçu impossible pour le moment : la page sera quand même redressée à l'envoi."; })
       .then(function () { previewBtn.disabled = false; previewBtn.textContent = "👁️ Voir la page redressée"; });
   });
   Array.prototype.forEach.call(form.querySelectorAll("input[name=doc_mode]"), function (r) {
@@ -1980,5 +2136,4 @@ function copyById(id){
   });
 })();
 </script>
-{% endif %}
 {% endblock %}

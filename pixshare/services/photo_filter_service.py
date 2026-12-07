@@ -28,7 +28,9 @@ FILTERS: dict[str, dict] = {
 }
 
 DOCUMENT = "document"
-DOCUMENT_MODES = ("couleur", "gris", "scan")
+DOCUMENT_MODES = ("couleur", "gris", "scan", "telle")   # « telle » : redressée, sans retouche
+# Sans compte : les filtres les plus simples, et la numérisation (sans utiliser d'option avancée).
+BASIC_FILTERS = ("noir_blanc", "chaud", "froid")
 
 
 def parse_filter(name: str | None) -> str:
@@ -202,30 +204,66 @@ def straighten(img: Image.Image, corners: list[list[float]], mode: str = "scan",
     page = cv2.warpPerspective(rgb, cv2.getPerspectiveTransform(src, dst), (out_w, out_h),
                                flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     mode = mode if mode in DOCUMENT_MODES else "scan"
-    if mode == "couleur":
-        page = _even_light(page, color=True)
+    if mode == "telle":   # page colorée ou foncée : on la redresse sans toucher aux couleurs
         return Image.fromarray(page, "RGB")
-    gray = cv2.cvtColor(page, cv2.COLOR_RGB2GRAY)
-    gray = _even_light(gray, color=False)
+    # Ombres et lumière inégale corrigées d'un seul geste, sans « blanchir » les photos, logos
+    # et aplats imprimés sur la page (l'éclairage est mesuré sur le papier seulement).
+    lum = cv2.cvtColor(page, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    light = _paper_light(lum)
+    level = float(np.median(light))
+    target = 250.0 if level >= 140 else level        # page foncée : on égalise sans éclaircir
+    gain = np.clip(target / light, 0.7, 3.0)
+    if mode == "couleur":
+        rgb = page.astype(np.float32) * gain[..., None]
+        paper = (lum * gain) > 235
+        if paper.sum() > 500:                        # papier crème ou bleuté : ramené au blanc
+            balance = np.clip(250.0 / np.maximum(np.median(rgb[paper], axis=0), 1), 0.85, 1.2)
+            rgb *= balance
+        return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+    gray = np.clip(lum * gain, 0, 255)
     if mode == "scan":
-        # fond blanc, texte noir et net (comme une photocopie), sans perdre les traits fins
-        gray = cv2.addWeighted(gray, 1.5, cv2.GaussianBlur(gray, (0, 0), 1.2), -0.5, 0)
-        lut = np.clip((np.arange(256, dtype=np.float32) - 60) * (255 / (215 - 60)), 0, 255).astype(np.uint8)
-        gray = cv2.LUT(gray, lut)
-    return Image.fromarray(gray, "L").convert("RGB")
+        # papier blanc, texte noir et net, sans perdre les traits fins ni les photos
+        gray = np.clip(gray + 0.6 * (gray - cv2.GaussianBlur(gray, (0, 0), 1.0)), 0, 255)
+        gray = 255 * np.clip((gray - 60) / (232 - 60), 0, 1) ** 1.3
+    else:
+        low = min(float(np.percentile(gray, 0.5)), 60.0)
+        gray = (gray - low) * 255 / max(1.0, 250 - low)
+    return Image.fromarray(np.clip(gray, 0, 255).astype(np.uint8), "L").convert("RGB")
 
 
-def _even_light(arr: np.ndarray, color: bool) -> np.ndarray:
-    """Retire les ombres et les différences d'éclairage : le papier devient uniformément clair."""
+def suggest_mode(img: Image.Image, corners: list[list[float]]) -> str:
+    """Rendu conseillé : « scan » pour une feuille claire, « telle » pour une page foncée ou colorée
+    (le nettoyage du fond suppose du papier clair et blanchirait une page colorée)."""
+    page = np.asarray(straighten(img, corners, "telle", max_side=400), dtype=np.float32)
+    top, low = page.max(axis=2), page.min(axis=2)
+    saturation = (top - low) / np.maximum(top, 1) * 255
+    return "scan" if np.median(top) >= 150 and np.median(saturation) <= 70 else "telle"
+
+
+def _paper_light(lum: np.ndarray) -> np.ndarray:
+    """Éclairage de la feuille : surface douce ajustée sur les zones de papier seulement (le texte, les photos
+    et les aplats imprimés sont écartés), pour corriger les ombres sans abîmer le contenu de la page."""
     cv2 = _cv2()
-    channels = cv2.split(arr) if color else [arr]
-    out = []
-    for ch in channels:
-        k = max(15, (min(ch.shape[:2]) // 12) | 1)
-        background = cv2.medianBlur(cv2.dilate(ch, np.ones((7, 7), np.uint8)), k)
-        norm = cv2.divide(ch, background, scale=255)
-        out.append(cv2.normalize(norm, None, 0, 255, cv2.NORM_MINMAX))
-    return cv2.merge(out) if color else out[0]
+    h, w = lum.shape
+    k = 160.0 / max(h, w)
+    small = cv2.resize(lum, (max(8, int(w * k)), max(8, int(h * k))), interpolation=cv2.INTER_AREA)
+    sh, sw = small.shape
+    paper = (small >= cv2.dilate(small, np.ones((9, 9), np.uint8)) * 0.9) & (small >= np.percentile(small, 50) * 0.8)
+    yy, xx = np.mgrid[0:sh, 0:sw].astype(np.float32)
+    xx, yy = xx / sw - .5, yy / sh - .5
+    terms = lambda x, y: np.stack([np.ones_like(x), x, y, x * x, x * y, y * y], axis=-1)
+    a, z = terms(xx[paper], yy[paper]), small[paper]
+    if z.size < 30:
+        return np.full_like(lum, max(1.0, float(np.percentile(lum, 95))))
+    coef = np.linalg.lstsq(a, z, rcond=None)[0]
+    for _ in range(2):                                # on écarte ce qui est plus sombre que le papier
+        keep = z > a @ coef - 25
+        if keep.sum() < 30:
+            break
+        coef = np.linalg.lstsq(a[keep], z[keep], rcond=None)[0]
+    surface = (terms(xx, yy) @ coef).astype(np.float32)
+    surface = cv2.resize(surface, (w, h), interpolation=cv2.INTER_LINEAR)
+    return np.clip(surface, max(1.0, float(np.percentile(lum, 99)) * 0.35), 255)
 
 
 def to_pdf_bytes(img: Image.Image, dpi: int = 150) -> bytes:

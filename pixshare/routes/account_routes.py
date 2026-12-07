@@ -651,12 +651,8 @@ def _doc_image():
 def _doc_guard():
     validate_csrf()
     rec = accounts.current_account()
-    from pixshare.services import guest_pass_service as guest_pass
     if not rec and not is_admin():
-        # Sans compte : aperçu du scanner permis si les options avancées sont proposées
-        # (seul l'envoi compte comme une utilisation), avec une limite plus basse.
-        if not guest_pass.offered():
-            abort(403)
+        # Sans compte : la numérisation est ouverte à tous, avec une limite plus basse par adresse IP.
         from pixshare.services.request_service import get_client_ip
         if not check_upload_rate(f"docscan:ip:{get_client_ip() or 'inconnue'}", limit=40).allowed:
             abort(429)
@@ -675,7 +671,8 @@ def document_corners():
     if img is None:
         return {"error": "Photo illisible."}, 400
     corners, found = pfs.detect_corners(img)
-    return {"corners": corners, "found": found}
+    # Rendu conseillé : « scan » pour une feuille claire, « telle » pour une page colorée ou foncée.
+    return {"corners": corners, "found": found, "mode": pfs.suggest_mode(img, corners) if found else "scan"}
 
 
 @account_bp.route("/outils/document/apercu", methods=["POST"], endpoint="document_preview")
