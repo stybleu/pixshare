@@ -181,7 +181,7 @@ def test_review_image_is_listed_with_actions_not_as_deleted(admin):
     assert "À vérifier" in html and "Approuver et publier" in html
     assert f"/admin/review/{file_id}" in html
     assert "Supprimé</span>" not in html.split(file_id)[1].split("</div>")[0]
-    assert "1 image à vérifier" in html
+    assert "1 fichier à vérifier" in html
 
 
 def test_admin_can_preview_private_image_but_the_public_cannot(admin):

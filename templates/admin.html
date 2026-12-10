@@ -7,6 +7,11 @@
 {% block head %}
 
 <style>
+/* Fichiers à vérifier (orange) et signalés (rouge) : en tête de liste et bien visibles */
+.file-card.to-review{ border: 2px solid #f59e0b !important; box-shadow: 0 0 0 4px rgba(245, 158, 11, .2) !important; }
+.file-card.reported{ border: 2px solid #dc2626 !important; box-shadow: 0 0 0 4px rgba(220, 38, 38, .15) !important; }
+.review-ribbon{ padding: 6px 12px; font-weight: 600; font-size: .9rem; background: #fef3c7; color: #92400e; }
+.file-card.reported .review-ribbon{ background: #fee2e2; color: #991b1b; }
 .file-card{
   border: 1px solid rgba(0,0,0,.08);
   border-radius: 16px;
@@ -120,9 +125,24 @@
   <a class="btn btn-outline-dark btn-sm" href="{{ url_for('admin.admin_thumbnails') }}">Gérer les miniatures</a>
 </div>
 
-{% if review_count %}
-  <div class="alert alert-warning">
-    <strong>{{ review_count }} image{{ "s" if review_count > 1 }} à vérifier</strong> (détection NudeNet incertaine) : elles restent privées tant que tu ne les approuves pas ou ne les supprimes pas.
+{% if review_count or reported_count %}
+  <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div>
+      {% if review_count %}<strong>⚠️ {{ review_count }} fichier{{ "s" if review_count > 1 }} à vérifier</strong> (filtre incertain ou trop de signalements) :
+      {{ "ils restent privés" if review_count > 1 else "il reste privé" }} tant que tu ne {{ "les" if review_count > 1 else "l'" }}approuves pas ou ne {{ "les" if review_count > 1 else "le" }} supprimes pas.{% endif %}
+      {% if reported_count %}<div>🚩 {{ reported_count }} fichier{{ "s" if reported_count > 1 }} signalé{{ "s" if reported_count > 1 }} encore en ligne.</div>{% endif %}
+      <div class="small">Ils sont en tête de liste, encadrés en orange (à vérifier) ou en rouge (signalés).</div>
+    </div>
+    {% if only_review %}
+      <a class="btn btn-sm btn-outline-dark" href="{{ url_for('admin.admin_panel') }}">Voir tous les fichiers</a>
+    {% else %}
+      <a class="btn btn-sm btn-warning" href="{{ url_for('admin.admin_panel', voir='a-verifier') }}">Voir seulement ceux à vérifier</a>
+    {% endif %}
+  </div>
+{% elif only_review %}
+  <div class="alert alert-success d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div>✅ Rien à vérifier pour le moment.</div>
+    <a class="btn btn-sm btn-outline-dark" href="{{ url_for('admin.admin_panel') }}">Voir tous les fichiers</a>
   </div>
 {% endif %}
 
@@ -132,8 +152,12 @@
       {% set server_lower = (f.server or '')|lower %}
       {% set is_video = server_lower.endswith('.mp4') or server_lower.endswith('.webm') or server_lower.endswith('.avi') or server_lower.endswith('.mov') %}
 
+      {% set _check = f.status == "pending" and f.moderation_decision == "manual_review" %}
+      {% set _flagged = not _check and f.status == "active" and f.reports_count %}
       <div class="col-12 col-md-6 col-xl-4">
-        <div class="file-card shadow-sm">
+        <div class="file-card shadow-sm{% if _check %} to-review{% elif _flagged %} reported{% endif %}">
+          {% if _check %}<div class="review-ribbon">⚠️ À vérifier : approuve ou supprime</div>
+          {% elif _flagged %}<div class="review-ribbon">🚩 Signalé {{ f.reports_count }} fois{% if f.reports_summary %} ({{ f.reports_summary }}){% endif %}</div>{% endif %}
 
           {% set _views_badge %}<span class="views-badge{% if f.view_limit_enabled and f.views_remaining == 0 %} views-badge-max{% endif %}"
                       title="{{ f.views or 0 }} vue(s){% if f.view_limit_enabled %} sur {{ f.max_views }} autorisée(s){% endif %}">👁 {{ f.views or 0 }}{% if f.view_limit_enabled %} / {{ f.max_views }}{% endif %}</span>{% endset %}

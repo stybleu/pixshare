@@ -14,10 +14,14 @@
       ("pro.home", "🔧 Espace entreprise (essai)", "dark"),
       ("admin.admin_settings", "Paramètres", "secondary"),
   ] %}
+    {# Fichiers à vérifier : badge orange sur « Fichiers », visible depuis toutes les pages de l'admin #}
+    {% set _n = (review_badge or 0) if endpoint == "admin.admin_panel" else 0 %}
+    {% set _href = url_for(endpoint, voir="a-verifier") if _n else url_for(endpoint) %}
+    {% set _badge %}{% if _n %} <span class="badge rounded-pill text-bg-warning" title="{{ _n }} fichier{{ 's' if _n > 1 }} à vérifier">⚠️ {{ _n }}</span>{% endif %}{% endset %}
     {% if _here == endpoint or (endpoint == "admin.admin_system" and _here == "admin.admin_disk") %}
-      <a class="btn btn-{{ style }} btn-sm" aria-current="page" href="{{ url_for(endpoint) }}">{{ label }}</a>
+      <a class="btn btn-{{ style }} btn-sm" aria-current="page" href="{{ _href }}">{{ label }}{{ _badge }}</a>
     {% else %}
-      <a class="btn btn-outline-{{ style }} btn-sm" href="{{ url_for(endpoint) }}">{{ label }}</a>
+      <a class="btn btn-outline-{{ style }} btn-sm" href="{{ _href }}">{{ label }}{{ _badge }}</a>
     {% endif %}
   {% endfor %}
   <a class="btn btn-outline-primary btn-sm" href="{{ url_for('public.index') }}">Voir le site</a>

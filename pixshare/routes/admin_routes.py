@@ -89,6 +89,29 @@ def _admin_device_refresh(response):
     return response
 
 
+def _to_review(meta: dict) -> bool:
+    """Fichier à vérifier : douteux pour le filtre ou masqué par des signalements, en attente de ta décision."""
+    return (meta.get("status") or "").lower() == "pending" and meta.get("moderation_decision") == "manual_review"
+
+
+def _reported(meta: dict) -> bool:
+    """Signalé par des visiteurs mais encore en ligne (pas assez de signalements pour être masqué)."""
+    return (meta.get("status") or "active").lower() == "active" and bool(meta.get("reports"))
+
+
+@admin_bp.app_context_processor
+def _review_badge():
+    """Nombre de fichiers à vérifier, en badge sur le bouton « Fichiers » de toutes les pages de l'admin."""
+    if not (request.endpoint or "").startswith(("admin.", "pro.")) or request.endpoint in _OPEN_ON_OTHER_DEVICES:
+        return {}
+    try:
+        items = [m for m in load_db().values() if isinstance(m, dict)]
+        return {"review_badge": sum(1 for m in items if _to_review(m)),
+                "reported_badge": sum(1 for m in items if _reported(m))}
+    except Exception:
+        return {}
+
+
 @admin_bp.before_request
 def _admin_is_here():
     """Toute page admin ouverte = admin présent : c'est lui qui décide, pas le filtre."""
@@ -482,10 +505,19 @@ def admin_panel():
             f["remaining_time"] = ""
             f["remaining_h"] = ""
 
+    # À vérifier d'abord, puis signalés, puis le reste (du plus récent au plus ancien, comme avant).
+    review_count = sum(1 for f in files if _to_review(f))
+    reported_count = sum(1 for f in files if f.get("status") == "active" and f.get("reports_count"))
+    files.sort(key=lambda f: 0 if _to_review(f) else (1 if f.get("status") == "active" and f.get("reports_count") else 2))
+    only_review = request.args.get("voir") == "a-verifier"
+    if only_review:
+        files = [f for f in files if _to_review(f) or (f.get("status") == "active" and f.get("reports_count"))]
     return render_template(
         "admin.html",
         files=files,
-        review_count=sum(1 for f in files if f.get("status") == "pending" and f.get("moderation_decision") == "manual_review"),
+        review_count=review_count,
+        reported_count=reported_count,
+        only_review=only_review,
         expiration_options=ADMIN_EXPIRATION_OPTIONS,
         version=current_app.config["APP_VERSION"],
     )
