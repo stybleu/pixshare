@@ -445,7 +445,7 @@ footer {
     <div class="footer-meta">
       <div>PixShare © 2026</div>
       {% if support_url %}
-      <a class="support-btn" href="{{ support_url }}" target="_blank" rel="noopener noreferrer">☕ {{ "Soutenir PixShare" if (current_lang or "fr") == "fr" else "Support PixShare" }}</a>
+      <a class="support-btn" href="{{ url_for('public.support_click', d='bouton') }}" target="_blank" rel="noopener noreferrer nofollow">☕ {{ "Soutenir PixShare" if (current_lang or "fr") == "fr" else "Support PixShare" }}</a>
       {% endif %}
     </div>
   </div>
@@ -460,6 +460,6 @@ footer {
 </script>
 {{ season_script(season_theme) }}
 {{ motion_script() }}
-{{ support_plane(support_url, support_plane_on, support_plane_hours, support_plane_mishaps) }}
+{{ support_plane(url_for('public.support_click') if support_url else '', support_plane_on, support_plane_hours, support_plane_mishaps) }}
 </body>
 </html>

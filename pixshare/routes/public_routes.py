@@ -75,6 +75,25 @@ from pixshare.services.usage_tracking_service import record_usage_event
 
 public_bp = Blueprint("public", __name__)
 
+
+@public_bp.route("/soutenir", methods=["GET"], endpoint="support_click")
+def support_click():
+    """Lien « Soutenir » : compte l'appui (sans robots ni admin, sans rien savoir de la personne),
+    puis renvoie vers la page de dons."""
+    from pixshare.services.settings_service import get_support_url
+    from pixshare.services.visitor_stats_service import is_bot, record_support_click
+    url = get_support_url()
+    if not url:
+        return redirect(url_for("public.index"))
+    if not is_bot(request.headers.get("User-Agent", "")) and not is_admin():
+        from pixshare.services.request_service import get_client_ip
+        record_support_click(get_client_ip(), (request.args.get("d") or "").strip().lower()[:20])
+    response = redirect(url, code=302)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
 config = Config()
 
 

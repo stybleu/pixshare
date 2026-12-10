@@ -95,6 +95,33 @@
   </div>
 </div>
 
+<div class="card shadow-sm mb-3" id="soutien">
+  <div class="card-body">
+    <h2 class="h6 mb-1">☕ Appuis sur « Soutenir »</h2>
+    <div class="small text-muted mb-2">
+      Bouton du bas de page, avion et ses bulles. « Personnes » : chaque personne compte une fois par jour,
+      reconnue comme pour les visites, sans rien savoir d'elle. Ko-fi montre ensuite qui a vraiment donné.
+    </div>
+    <div class="row g-2 mb-2 text-center">
+      {% for label, n, people in [("Aujourd'hui", st.support.today, st.support.today_people), ("7 jours", st.support.week, st.support.week_people), ("30 jours", st.support.month, st.support.month_people)] %}
+      <div class="col-4">
+        <div class="stat-num">{{ n }}</div>
+        <div class="small text-muted">{{ label }} · {{ people }} personne{{ "s" if people > 1 }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% if st.support.from %}
+    <table class="table table-sm small mb-0">
+      {% for row in st.support.from %}
+      <tr><td>{{ row.key }}</td><td class="text-end text-nowrap">{{ row.count }} ({{ row.pct }} %)</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <div class="small text-muted">Aucun appui pour l'instant.</div>
+    {% endif %}
+  </div>
+</div>
+
 <div class="card shadow-sm mb-3" id="rentabilite">
   <div class="card-body">
     <h2 class="h6 mb-1">La publicité couvrirait-elle les frais ?</h2>

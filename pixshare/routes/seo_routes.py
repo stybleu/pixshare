@@ -41,6 +41,7 @@ Disallow: /admin
 Disallow: /file/
 Disallow: /view/
 Disallow: /download/
+Disallow: /soutenir
 Disallow: /album/
 Disallow: /mes-albums
 

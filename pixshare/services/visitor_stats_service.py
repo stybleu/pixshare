@@ -30,7 +30,8 @@ _BOT = re.compile(
     r"httpclient|java/|go-http|okhttp|headless|lighthouse|monitor|uptime|render|pingdom|scan|fetch",
     re.I,
 )
-_SKIP_PREFIXES = ("/admin", "/static", "/healthz", "/robots.txt", "/sitemap.xml", "/report", "/delete", "/moderation")
+_SKIP_PREFIXES = ("/admin", "/static", "/healthz", "/robots.txt", "/sitemap.xml", "/report", "/delete", "/moderation",
+                  "/soutenir")
 
 
 def _today() -> date:
@@ -187,6 +188,31 @@ def record_image_display() -> None:
         _log.exception("Compteur d'affichages non mis à jour")
 
 
+# D'où vient un appui sur « Soutenir » (paramètre ?d= du lien /soutenir).
+SUPPORT_SOURCES = {"bouton": "Bouton « Soutenir PixShare » (bas de page)", "avion": "Avion et sa banderole",
+                   "crash": "Bulle après un crash de l'avion", "feu": "Bulle du moteur en feu"}
+
+
+def record_support_click(ip: str, source: str) -> None:
+    """Compte un appui sur « Soutenir » et la personne du jour (même empreinte journalière que les visites)."""
+    try:
+        today = _today()
+        key = _visitor_key(ip or "?", request.headers.get("User-Agent", ""), today)
+        with _json_lock:
+            data = _load()
+            entry = _day_entry(data, today)
+            entry["support_clicks"] = int(entry.get("support_clicks", 0)) + 1
+            _bump(entry.setdefault("support_from", {}), SUPPORT_SOURCES.get(source, "Autre lien"))
+            keys = entry.setdefault("support_keys", [])
+            if key not in keys:
+                keys.append(key)
+                entry["support_people"] = int(entry.get("support_people", 0)) + 1
+            _prune(data, today)
+            save_json(STATS_FILE, data)
+    except Exception:
+        _log.exception("Compteur des appuis sur Soutenir non mis à jour")
+
+
 def record_upload() -> None:
     try:
         today = _today()
@@ -212,6 +238,8 @@ def summary(days: int = 30) -> dict:
             "visitors": int(entry.get("visitors", 0)),
             "views": int(entry.get("views", 0)),
             "uploads": int(entry.get("uploads", 0)),
+            "support_clicks": int(entry.get("support_clicks", 0)),
+            "support_people": int(entry.get("support_people", 0)),
         })
 
     def total(last: int, key: str) -> int:
@@ -250,4 +278,11 @@ def summary(days: int = 30) -> dict:
         "hours": hours,
         "max_hour": max(hours + [1]),
         "since": first_day,
+        "support": {
+            "today": series[-1]["support_clicks"] if series else 0,
+            "today_people": series[-1]["support_people"] if series else 0,
+            "week": total(7, "support_clicks"), "week_people": total(7, "support_people"),
+            "month": total(30, "support_clicks"), "month_people": total(30, "support_people"),
+            "from": top("support_from"),
+        },
     }

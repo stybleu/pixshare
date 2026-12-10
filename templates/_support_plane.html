@@ -45,7 +45,7 @@
   body.crop-open .plane-fly, body.doc-open .plane-fly{ display: none; }
 </style>
 <div class="plane-fly" id="planeFly" hidden>
-  <a href="{{ url }}" target="_blank" rel="noopener noreferrer"
+  <a href="{{ url }}?d=avion" target="_blank" rel="noopener noreferrer nofollow"
      aria-label="{{ 'Soutenir PixShare (ouvre la page de dons)' if (current_lang or 'fr') == 'fr' else 'Support PixShare (opens the donation page)' }}">
     <svg viewBox="0 0 380 80" role="img" aria-hidden="true">
       <g class="plane-bob">
@@ -117,7 +117,7 @@
         if (plane.classList.contains("fire")) {                 // il a tenu jusqu'au bout, en fumant
           const r = plane.getBoundingClientRect();
           oops({{ ("Ça chauffe ! 🔥 Aidez-nous à réparer le moteur" if fr else "It's getting hot! 🔥 Help us fix the engine") | tojson }},
-               plane.classList.contains("rtl") ? 12 : window.innerWidth - 12, r.top + r.height + 8, !plane.classList.contains("rtl"));
+               plane.classList.contains("rtl") ? 12 : window.innerWidth - 12, r.top + r.height + 8, !plane.classList.contains("rtl"), "feu");
         }
         plane.remove();
       });
@@ -145,9 +145,9 @@
     const timer = setInterval(function () { if (plane.isConnected) puff(dark); else clearInterval(timer); }, every);
     return timer;
   }
-  function oops(text, x, y, fromRight) {
+  function oops(text, x, y, fromRight, source) {
     const a = document.createElement("a");
-    a.className = "plane-oops"; a.href = {{ url | tojson }}; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.className = "plane-oops"; a.href = {{ url | tojson }} + "?d=" + source; a.target = "_blank"; a.rel = "noopener noreferrer";
     a.textContent = text;
     document.body.appendChild(a);
     const w = a.offsetWidth, h = a.offsetHeight;
@@ -179,7 +179,7 @@
         clearInterval(timer);
         plane.remove();
         oops({{ ("Oups ! Aidez-nous à réparer l'avion 😅" if fr else "Oops! Help us fix the plane 😅") | tojson }},
-             r.left + r.width / 2, window.innerHeight - 70, false);
+             r.left + r.width / 2, window.innerHeight - 70, false, "crash");
       };
     };
   }
