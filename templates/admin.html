@@ -220,6 +220,8 @@
                     <span class="badge text-bg-warning">par NudeNet</span>
                   {% elif _r == "view_limit" %}
                     <span class="badge text-bg-secondary">limite de vues</span>
+                  {% elif _r == "inactive" %}
+                    <span class="badge text-bg-secondary">vu par personne pendant 30 jours</span>
                   {% elif _r %}
                     <span class="badge text-bg-dark">par l'admin ({{ _r }})</span>
                   {% else %}

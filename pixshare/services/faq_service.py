@@ -26,7 +26,9 @@ def faq() -> list[dict]:
             ("Combien de temps ma photo reste-t-elle en ligne ?",
              f"Le temps que vous choisissez au moment de l'envoi : jusqu'à {guest['life']} sans compte, "
              f"et jusqu'à {member['life']} avec un compte gratuit. Ensuite, elle est supprimée automatiquement. "
-             "Si une image doit d'abord être vérifiée, le compte à rebours ne commence qu'après la vérification.", []),
+             "Si une image doit d'abord être vérifiée, le compte à rebours ne commence qu'après la vérification. "
+             "Un fichier que personne ne regarde pendant 30 jours est supprimé plus tôt ; avec un compte, "
+             "vous êtes prévenu par mail 5 jours avant, et il suffit de l'ouvrir pour le garder.", []),
             ("Comment envoyer une capture d'écran ?",
              "Sur Windows : appuyez sur Win + Maj + S, tracez le rectangle à capturer, puis faites Ctrl + V sur PixShare. "
              "Sur Mac : Cmd + Ctrl + Maj + 4, tracez le rectangle, puis Cmd + V. "

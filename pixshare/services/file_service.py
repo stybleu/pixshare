@@ -518,7 +518,109 @@ def cleanup_expired_soon(interval: float = 60.0) -> int:
     if now - _last_cleanup < interval:
         return 0
     _last_cleanup = now
-    return cleanup_expired()
+    removed = cleanup_expired()
+    try:
+        removed += cleanup_inactive()
+    except Exception:
+        current_app.logger.exception("Nettoyage des fichiers sans vue non fait")
+    return removed
+
+
+# ---------- fichiers que personne ne regarde ----------
+INACTIVE_DAYS = 30            # aucune vraie vue pendant 30 jours : le fichier est supprimé, même avant sa fin
+INACTIVE_WARN_DAYS = 5        # les comptes sont prévenus par mail 5 jours avant
+_INACTIVE_EVERY = 3600.0      # vérification au plus une fois par heure (par worker)
+_last_inactive_check = 0.0
+_BOT_CATEGORIES = {"preview_bot", "search_bot", "crawler", "ai_crawler", "unknown_bot"}
+
+
+def _inactive_rule_since():
+    """Date de mise en place de la règle : avant elle, aucun fichier n'est compté comme « sans vue »
+    (pas de suppression en masse le jour de la mise à jour)."""
+    from .json_services import _json_lock, _json_path, _read_json_file, _write_json_file
+    path = _json_path("inactive_rule.json")
+    data = _read_json_file(path, {})
+    since = parse_dt(str((data or {}).get("since") or "")) if isinstance(data, dict) else None
+    if not since or since.year < 2000:
+        since = utcnow()
+        with _json_lock:
+            _write_json_file(path, {"since": since.isoformat(timespec="seconds")})
+    return since
+
+
+def last_real_activity(file_id: str, meta: dict, usage: dict | None = None):
+    """Dernière vraie vue (page de l'image, image affichée ailleurs, téléchargement ; pas les robots ni les
+    aperçus de liens). À défaut : la mise en ligne, la publication après vérification ou le remplacement."""
+    from .usage_tracking_service import load_usage
+    usage = load_usage() if usage is None else usage
+    moments = [parse_dt(str(meta.get(key) or "")) for key in ("uploaded_at", "moderated_at", "replaced_at")]
+    record = usage.get(file_id) if isinstance(usage, dict) else None
+    for ev in (record or {}).get("events") or []:
+        if isinstance(ev, dict) and ev.get("source_category") not in _BOT_CATEGORIES:
+            moments.append(parse_dt(str(ev.get("at") or "")))
+    return max(moments)
+
+
+def cleanup_inactive(force: bool = False) -> int:
+    """Supprime les fichiers en ligne que personne n'a vus depuis INACTIVE_DAYS jours ;
+    prévient les comptes par mail INACTIVE_WARN_DAYS jours avant (un mail par compte)."""
+    global _last_inactive_check
+    if not force and time.monotonic() - _last_inactive_check < _INACTIVE_EVERY:
+        return 0
+    _last_inactive_check = time.monotonic()
+    from .usage_tracking_service import load_usage
+    usage, now, db, since = load_usage(), utcnow(), load_db(), _inactive_rule_since()
+    to_delete, to_warn = [], {}
+    for file_id, meta in db.items():
+        if not isinstance(meta, dict) or (meta.get("status") or "active").lower() != "active":
+            continue
+        last = max(last_real_activity(file_id, meta, usage), since)
+        idle = now - last
+        if not meta.get("account_id"):
+            if idle >= timedelta(days=INACTIVE_DAYS):
+                to_delete.append(file_id)
+            continue
+        # Compte : jamais supprimé sans un mail parti au moins INACTIVE_WARN_DAYS jours avant (sinon il reste).
+        warned = meta.get("inactive_warned_for") == last.isoformat(timespec="seconds")
+        warned_at = parse_dt(str(meta.get("inactive_warned_at") or ""))
+        if warned and idle >= timedelta(days=INACTIVE_DAYS) and now - warned_at >= timedelta(days=INACTIVE_WARN_DAYS):
+            to_delete.append(file_id)
+        elif not warned and idle >= timedelta(days=INACTIVE_DAYS - INACTIVE_WARN_DAYS):
+            to_warn.setdefault(meta["account_id"], []).append((file_id, last))
+    removed = sum(1 for file_id in to_delete if delete_by_id(file_id, reason="inactive"))
+    if to_warn:
+        _warn_inactive(to_warn)
+    return removed
+
+
+def _warn_inactive(to_warn: dict) -> None:
+    """Un mail par compte : ces fichiers seront supprimés s'ils ne sont toujours vus par personne."""
+    from .account_service import _send, get_account
+    try:
+        my_files = url_for("account.page", _external=True)
+    except Exception:
+        return                                          # pas de requête en cours : on réessaiera plus tard
+    db = load_db()
+    for account_id, items in to_warn.items():
+        rec = get_account(account_id)
+        if not rec or not rec.get("email"):
+            continue
+        lines = []
+        for file_id, last in items:
+            meta = db.get(file_id) or {}
+            name = meta.get("original_name") or file_id
+            lines.append(f"• {name} : {url_for('public.public_file', file_id=file_id, _external=True)}")
+        text = ("Bonjour,\n\n"
+                f"{'Ce fichier n’a' if len(items) == 1 else 'Ces fichiers n’ont'} été vu{'' if len(items) == 1 else 's'} par personne "
+                f"depuis {INACTIVE_DAYS - INACTIVE_WARN_DAYS} jours :\n\n" + "\n".join(lines) + "\n\n"
+                f"Sans aucune vue d'ici {INACTIVE_WARN_DAYS} jours, {'il sera supprimé' if len(items) == 1 else 'ils seront supprimés'} "
+                "automatiquement. Pour en garder un, il suffit de l'ouvrir ou de l'afficher là où vous l'avez partagé.")
+        if _send(rec, "PixShare : fichiers bientôt supprimés faute de vues", text, "Voir mes fichiers", my_files):
+            for file_id, last in items:
+                if file_id in db:
+                    db[file_id]["inactive_warned_for"] = last.isoformat(timespec="seconds")
+                    db[file_id]["inactive_warned_at"] = utcnow().isoformat(timespec="seconds")
+    save_db(db)
 
 
 def is_expired(meta: dict) -> bool:
@@ -1279,7 +1381,7 @@ def delete_by_id(file_id: str, reason: str = "deleted") -> bool:
                 deleted_anything = late_check = True
         except Exception:
             late_check = False
-    if reason not in ("deleted", "view_limit", "account_deleted", "expired", "album_deleted"):
+    if reason not in ("deleted", "view_limit", "account_deleted", "expired", "album_deleted", "inactive"):
         # Supprimée par l'admin ou par la modération : plus jamais publiée d'office sans analyse.
         from .moderation_service import _forget_approved
         _forget_approved(meta, path if server_name and os.path.isfile(path) else "")

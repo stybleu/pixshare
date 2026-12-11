@@ -79,7 +79,7 @@
   {% elif f.status not in ["active", "pending", "expired"] %}
     {% if _r == "deleted" %}{% set ns.user = ns.user + 1 %}{% if f.status_before_delete == "pending" %}{% set ns.user_pending = ns.user_pending + 1 %}{% endif %}
     {% elif _r.startswith("auto:") %}{% set ns.nude = ns.nude + 1 %}
-    {% elif _r and _r != "view_limit" %}{% set ns.admin = ns.admin + 1 %}
+    {% elif _r and _r not in ("view_limit", "inactive") %}{% set ns.admin = ns.admin + 1 %}
     {% endif %}
   {% endif %}
 {% endfor %}
@@ -144,6 +144,8 @@
                   <span class="badge text-bg-warning">par NudeNet</span>
                 {% elif _r == "view_limit" %}
                   <span class="badge text-bg-secondary">limite de vues</span>
+                {% elif _r == "inactive" %}
+                  <span class="badge text-bg-secondary">vu par personne pendant 30 jours</span>
                 {% elif _r %}
                   <span class="badge text-bg-dark">par l'admin</span>
                 {% else %}
