@@ -149,6 +149,10 @@
 {% if files %}
   <div class="row g-3">
     {% for f in files %}
+      {% if loop.first or loop.previtem.admin_group != f.admin_group %}
+      <div class="col-12"><h3 class="h6 mb-0 mt-2 admin-group-title">{{ admin_groups[f.admin_group] }}
+        <span class="text-muted fw-normal small">· {{ (files|selectattr("admin_group", "equalto", f.admin_group)|list|length) }} · plus récents d'abord</span></h3></div>
+      {% endif %}
       {% set server_lower = (f.server or '')|lower %}
       {% set is_video = server_lower.endswith('.mp4') or server_lower.endswith('.webm') or server_lower.endswith('.avi') or server_lower.endswith('.mov') %}
 

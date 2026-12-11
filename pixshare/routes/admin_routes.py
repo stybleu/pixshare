@@ -451,6 +451,11 @@ def admin_device_confirm(token):
     return response
 
 
+def _admin_groups():
+    from pixshare.services.file_service import ADMIN_GROUPS
+    return ADMIN_GROUPS
+
+
 def _plane_frequencies():
     from pixshare.services.settings_service import PLANE_FREQUENCIES
     return PLANE_FREQUENCIES
@@ -508,7 +513,8 @@ def admin_panel():
     # À vérifier d'abord, puis signalés, puis le reste (du plus récent au plus ancien, comme avant).
     review_count = sum(1 for f in files if _to_review(f))
     reported_count = sum(1 for f in files if f.get("status") == "active" and f.get("reports_count"))
-    files.sort(key=lambda f: 0 if _to_review(f) else (1 if f.get("status") == "active" and f.get("reports_count") else 2))
+    from pixshare.services.file_service import admin_order
+    admin_order(files)
     only_review = request.args.get("voir") == "a-verifier"
     if only_review:
         files = [f for f in files if _to_review(f) or (f.get("status") == "active" and f.get("reports_count"))]
@@ -517,6 +523,7 @@ def admin_panel():
         files=files,
         review_count=review_count,
         reported_count=reported_count,
+        admin_groups=_admin_groups(),
         only_review=only_review,
         expiration_options=ADMIN_EXPIRATION_OPTIONS,
         version=current_app.config["APP_VERSION"],
@@ -589,10 +596,13 @@ def admin_thumbnails():
             item["remaining_time"] = ""
             item["remaining_h"] = ""
 
+    from pixshare.services.file_service import ADMIN_GROUPS, admin_order
     from pixshare.services.image_ban_service import banned_ids
+    admin_order(thumbnails)
     return render_template(
         "admin_thumbnails.html",
         thumbnails=thumbnails,
+        admin_groups=ADMIN_GROUPS,
         banned=banned_ids(),
         version=current_app.config["APP_VERSION"],
     )

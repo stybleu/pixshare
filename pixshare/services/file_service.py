@@ -735,6 +735,27 @@ def list_all_files(include_thumbnails: bool = True):
     return items
 
 
+# Ordre des pages Fichiers et Miniatures de l'admin : (groupe, titre affiché au-dessus du groupe)
+ADMIN_GROUPS = {0: "⚠️ À vérifier", 1: "🚩 Signalés, encore en ligne", 2: "✅ En ligne", 3: "Expirés ou supprimés"}
+
+
+def admin_order(items: list) -> list:
+    """À vérifier, puis signalés, puis en ligne, puis expirés ou supprimés ; dans chaque groupe, les plus
+    récents d'abord. Chaque fichier reçoit son groupe (« admin_group ») pour les titres de la page."""
+    def group(f):
+        status = (f.get("status") or "").lower()
+        if status == "pending" and f.get("moderation_decision") == "manual_review":
+            return 0
+        if status == "active" and f.get("reports_count"):
+            return 1
+        return 2 if status in ("active", "pending") else 3
+    for f in items:
+        f["admin_group"] = group(f)
+    items.sort(key=lambda f: (f.get("uploaded_at") or "", f.get("mtime_h") or ""), reverse=True)
+    items.sort(key=lambda f: f["admin_group"])        # tri stable : les plus récents restent devant dans chaque groupe
+    return items
+
+
 def list_all_thumbnails():
     cleanup_expired()
     items = []

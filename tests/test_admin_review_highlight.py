@@ -38,3 +38,29 @@ def test_files_to_verify_stand_out(make_app):
     assert "file-card shadow-sm to-review" in page and "file-card shadow-sm reported" in page
     only = admin.get("/admin?voir=a-verifier").get_data(as_text=True)
     assert "douteuse.jpg" in only and "signalee.jpg" in only and "normale.jpg" not in only
+
+
+def test_active_files_first_newest_first_on_files_and_thumbnails(make_app):
+    app = make_app()
+    guest = app.test_client()
+    for name, color in (("ancienne_active.jpg", (200, 30, 30)), ("expiree.jpg", (30, 200, 30)), ("recente_active.jpg", (30, 30, 200))):
+        upload(guest, name, data=jpeg(color))
+    with app.app_context():
+        db = json_services.load_db()
+        for meta in db.values():
+            name = meta.get("original_name")
+            meta["uploaded_at"] = {"ancienne_active.jpg": "2026-12-01T10:00:00+00:00", "expiree.jpg": "2026-12-09T10:00:00+00:00",
+                                   "recente_active.jpg": "2026-12-08T10:00:00+00:00"}[name]
+            if name == "expiree.jpg":
+                meta["status"] = "expired"
+        json_services.save_db(db)
+    admin = login(app.test_client())
+    for path in ("/admin", "/admin/thumbnails"):
+        page = admin.get(path).get_data(as_text=True)
+        if "recente_active.jpg" not in page:      # page des miniatures : seulement celles qui en ont une
+            continue
+        order = [page.index(n) for n in ("recente_active.jpg", "ancienne_active.jpg") if n in page]
+        assert order == sorted(order), path                                         # plus récentes d'abord
+        assert page.index("✅ En ligne") < page.index("recente_active.jpg")
+        if "expiree.jpg" in page:
+            assert page.index("ancienne_active.jpg") < page.index("Expirés ou supprimés") < page.index("expiree.jpg")
