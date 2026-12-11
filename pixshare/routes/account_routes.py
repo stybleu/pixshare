@@ -186,7 +186,11 @@ def login():
         ip = get_client_ip()
         email = (request.form.get("email") or "").strip()[:254]
         mail_key = "acctmail:" + accounts.email_key(email)
+        from pixshare.services import account_log_service as journal
         if is_locked("acct:" + ip)[0] or is_locked(mail_key)[0]:
+            target = accounts.find_by_email(email)
+            if target:
+                journal.record(target["id"], journal.LOCKED)
             flash("Trop d'essais ratés. Réessayez dans quelques minutes.", "danger")
             status = 429
         else:
@@ -195,12 +199,16 @@ def login():
                 time.sleep(0.4)
                 register_fail("acct:" + ip, max_failures=LOGIN_FAILS)
                 register_fail(mail_key, max_failures=EMAIL_LOGIN_FAILS)
+                target = accounts.find_by_email(email)
+                if target:                                  # seulement pour un compte qui existe
+                    journal.record(target["id"], journal.BAD_PASSWORD)
                 flash("Adresse ou mot de passe incorrect.", "danger")
                 status = 401
             elif not rec.get("confirmed_at"):
                 flash("Confirmez d'abord votre adresse avec le lien reçu par mail.", "warning")
                 return redirect(url_for("account.resend"))
             elif rec.get("status") != "active":
+                journal.record(rec["id"], journal.SUSPENDED)
                 flash("Ce compte est suspendu. Écrivez-nous via le formulaire de contact si vous pensez que c'est une erreur.", "danger")
                 status = 403
             else:

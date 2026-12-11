@@ -264,6 +264,11 @@ def claim_device_files(account_id: str) -> int:
             claimed += 1
     if claimed:
         save_db(db)
+        try:  # envoyés sans compte depuis ce navigateur : ils comptent aussi pour le compte
+            from .account_service import count_uploads
+            count_uploads(account_id, claimed)
+        except Exception:
+            current_app.logger.exception("Compteur d'envois du compte non mis à jour")
     return claimed
 
 
@@ -999,6 +1004,12 @@ def _register_saved_public_file(
         record_upload()
     except Exception:
         pass
+    if db[file_id].get("account_id"):
+        try:  # total des envois du compte (même ceux qui expireront)
+            from .account_service import count_uploads
+            count_uploads(db[file_id]["account_id"])
+        except Exception:
+            current_app.logger.exception("Compteur d'envois du compte non mis à jour")
     from .legal_log_service import CREATION, record as legal_record
     legal_record(CREATION, file_id, ip=client_ip)   # registre légal (1 an, réquisitions)
 

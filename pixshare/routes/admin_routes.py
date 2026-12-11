@@ -451,6 +451,15 @@ def admin_device_confirm(token):
     return response
 
 
+def _account_names() -> dict:
+    """Adresse mail de chaque compte, pour savoir qui a envoyé une image (admin seulement)."""
+    from pixshare.services import account_service as accounts
+    try:
+        return {account_id: rec.get("email") or "compte sans adresse" for account_id, rec in accounts.all_accounts().items()}
+    except Exception:
+        return {}
+
+
 def _admin_groups():
     from pixshare.services.file_service import ADMIN_GROUPS
     return ADMIN_GROUPS
@@ -524,6 +533,7 @@ def admin_panel():
         review_count=review_count,
         reported_count=reported_count,
         admin_groups=_admin_groups(),
+        account_names=_account_names(),
         only_review=only_review,
         expiration_options=ADMIN_EXPIRATION_OPTIONS,
         version=current_app.config["APP_VERSION"],
@@ -602,6 +612,7 @@ def admin_thumbnails():
     return render_template(
         "admin_thumbnails.html",
         thumbnails=thumbnails,
+        account_names=_account_names(),
         admin_groups=ADMIN_GROUPS,
         banned=banned_ids(),
         version=current_app.config["APP_VERSION"],
@@ -1237,10 +1248,19 @@ def admin_accounts():
     for meta in load_db().values():
         if isinstance(meta, dict) and meta.get("account_id") and (meta.get("status") or "active").lower() in ("active", "pending"):
             counts[meta["account_id"]] = counts.get(meta["account_id"], 0) + 1
-    rows = [dict(rec, id=account_id, files=counts.get(account_id, 0)) for account_id, rec in accounts.all_accounts().items()]
+    rows = [dict(rec, id=account_id, files=counts.get(account_id, 0), sent=accounts.uploads_total(rec, account_id),
+                 activity=accounts.last_activity(rec))
+            for account_id, rec in accounts.all_accounts().items()]
+    from pixshare.services.account_log_service import KEEP_DAYS, recent
+    only = (request.args.get("journal") or "").strip()
+    login_log = recent(200, account_id=only)
+    log_filter = next((r.get("email") for r in rows if r["id"] == only), "") if only else ""
     rows.sort(key=lambda r: r.get("created_at") or "", reverse=True)
     return render_template(
         "admin_accounts.html",
+        login_log=login_log,
+        log_keep_days=KEEP_DAYS,
+        log_filter=log_filter,
         rows=rows,
         settings=load_settings(),
         guest_life_choices=[c for c in LIFETIME_CHOICES if c[0] in GUEST_MAX_LIFETIME_CHOICES],

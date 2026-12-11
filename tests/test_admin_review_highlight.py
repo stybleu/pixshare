@@ -5,7 +5,7 @@ import io
 from PIL import Image
 
 from conftest import login
-from test_accounts import upload
+from test_accounts import mails, upload  # noqa: F401  (fixture des mails)
 from pixshare.services import json_services
 
 
@@ -64,3 +64,27 @@ def test_active_files_first_newest_first_on_files_and_thumbnails(make_app):
         assert page.index("✅ En ligne") < page.index("recente_active.jpg")
         if "expiree.jpg" in page:
             assert page.index("ancienne_active.jpg") < page.index("Expirés ou supprimés") < page.index("expiree.jpg")
+
+
+def test_accounts_show_all_files_sent_and_thumbnails_show_who(make_app, mails):
+    from test_accounts import member
+    app = make_app()
+    user = member(app.test_client(), mails)
+    for i in range(3):
+        upload(user, f"envoi{i}.jpg", data=jpeg((40 * i, 90, 160)))
+    with app.app_context():
+        db = json_services.load_db()
+        for meta in db.values():
+            if meta.get("original_name") == "envoi0.jpg":
+                meta["status"] = "expired"                                  # expiré : compte quand même
+        json_services.save_db(db)
+    upload(app.test_client(), "invite.jpg", data=jpeg((10, 10, 10)))        # sans compte
+    admin = login(app.test_client())
+    page = admin.get("/admin/comptes").get_data(as_text=True)
+    assert "2 fichier(s) en ligne · 3 envoyés au total" in page
+    files = admin.get("/admin").get_data(as_text=True)
+    assert "👤 alice@example.com" in files and "Sans compte" in files               # page Fichiers aussi
+    thumbs = admin.get("/admin/thumbnails").get_data(as_text=True)
+    if "envoi1.jpg" in thumbs:                                              # miniatures générées dans ce test
+        assert "👤 alice@example.com" in thumbs and "Sans compte" in thumbs
+        assert "Utilisation de l'image détectée" in thumbs                       # comme sur la page Fichiers

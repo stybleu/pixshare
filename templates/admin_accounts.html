@@ -138,8 +138,12 @@
             {% else %}<span class="badge text-bg-info">Formule « {{ p.name or "personnalisée" }} »{% if p.until %} jusqu'au {{ p.until|day_fr }}{% endif %}</span>{% endif %}
           {% endif %}
           <div class="text-muted">
-            Créé le {{ (r.created_at or "")[:16]|replace("T", " ") }} · dernière connexion
-            {{ (r.last_login_at or "jamais")[:16]|replace("T", " ") }} · {{ r.files }} fichier(s) en ligne
+            Créé le {{ r.created_at|date_fr if r.created_at else "—" }} · dernière connexion (mot de passe)
+            {{ r.last_login_at|date_fr if r.last_login_at else "jamais" }}
+            {% if r.activity[0] %}· <strong>dernière activité {{ r.activity[0]|date_fr }}</strong>
+              ({{ {"visite": "visite du site", "envoi": "envoi d'un fichier", "extension": "extension du navigateur", "connexion": "connexion"}[r.activity[1]] }}){% endif %}
+            · {{ r.files }} fichier(s) en ligne · {{ r.sent }} envoyé{{ "s" if r.sent > 1 }} au total
+            · <a href="{{ url_for('admin.admin_accounts', journal=r.id) }}#journal">journal</a>
           </div>
         </div>
         <form method="post" action="{{ url_for('admin.admin_account_action') }}" class="d-flex flex-wrap gap-1 m-0 align-items-start">
@@ -200,6 +204,36 @@
       </details>
     </div>
     {% endfor %}
+  </div>
+</div>
+
+<div class="card shadow-sm mt-4" id="journal">
+  <div class="card-body">
+    <h2 class="h6 mb-1">🔐 Journal des connexions aux comptes{% if log_filter %} : {{ log_filter }}{% endif %}</h2>
+    <div class="small text-muted mb-2">
+      Connexions réussies ou ratées, {{ log_keep_days }} derniers jours. Seulement la date, le compte et l'appareil
+      (ni adresse IP, ni lieu). Les lignes d'un compte disparaissent avec lui.
+      {% if log_filter %}<a href="{{ url_for('admin.admin_accounts') }}#journal">Voir tous les comptes</a>{% endif %}
+    </div>
+    {% if login_log %}
+    <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+      <table class="table table-sm small align-middle mb-0">
+        <thead><tr><th>Date</th><th>Compte</th><th>Événement</th><th>Appareil</th></tr></thead>
+        <tbody>
+          {% for e in login_log %}
+          <tr class="{{ 'table-danger' if e.alert }}">
+            <td class="text-nowrap">{{ e.at|date_fr }}</td>
+            <td style="overflow-wrap:anywhere;"><a href="{{ url_for('admin.admin_accounts', journal=e.account_id) }}#journal">{{ e.email }}</a></td>
+            <td>{{ e.icon }} {{ e.label }}</td>
+            <td class="text-nowrap">{{ e.device or "—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="small text-muted">Aucune connexion enregistrée pour l'instant.</div>
+    {% endif %}
   </div>
 </div>
 

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_filter_verdict.html" import filter_verdict with context %}
+{% from "_usage_box.html" import usage_box %}
 {% block sr_h1 %}{% endblock %}
 {% set title = "Admin - Miniatures" %}
 
@@ -41,6 +42,22 @@
 }
 @media (max-width: 576px){
   .thumb-preview{ height: 160px; }
+}
+.usage-box{
+  border: 1px solid rgba(13,110,253,.18);
+  border-radius: 14px;
+  background: #f8fbff;
+  padding: .75rem;
+}
+
+.usage-event{
+  border-top: 1px solid rgba(0,0,0,.07);
+  padding-top: .45rem;
+  margin-top: .45rem;
+}
+
+.usage-event code, .usage-box code{
+  word-break: break-all;
 }
 </style>
 {% endblock %}
@@ -96,6 +113,12 @@
             <div style="min-width:0;flex:1 1 10rem;overflow-wrap:anywhere;">
               <div class="fw-semibold">{{ f.original }}</div>
               <div class="text-muted small">ID : <code>{{ f.id }}</code></div>
+              {# Qui l'a envoyée : l'adresse du compte, ou « sans compte » #}
+              {% if f.account_id %}
+              <div class="small mt-1"><span class="badge text-bg-primary">👤 {{ account_names.get(f.account_id, "compte supprimé") }}</span></div>
+              {% else %}
+              <div class="small mt-1 text-muted">Sans compte</div>
+              {% endif %}
             </div>
 
             {% set _r = (f.delete_reason or "")|lower %}
@@ -162,8 +185,9 @@
               {% endif %}
             </div>
           </div>
+          {{ usage_box(f) }}
 
-          <div class="d-flex flex-wrap gap-2">
+          <div class="d-flex flex-wrap gap-2 mt-3">
             <a class="btn btn-outline-secondary btn-sm" href="{{ f.thumb_url }}" target="_blank" rel="noopener">Ouvrir miniature</a>
 
             {% if f.id in banned %}

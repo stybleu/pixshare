@@ -101,6 +101,50 @@ def _update(account_id: str, **changes) -> dict | None:
         return dict(rec, id=account_id)
 
 
+def _known_files(account_id: str) -> int:
+    """Fichiers de ce compte encore connus du site (en ligne, expirés ou supprimés récemment)."""
+    from .json_services import load_db
+    return sum(1 for m in load_db().values() if isinstance(m, dict) and m.get("account_id") == account_id)
+
+
+def count_uploads(account_id: str, n: int = 1) -> None:
+    """Compteur de tous les fichiers envoyés par un compte, même expirés ou supprimés depuis.
+    La première fois, il part des fichiers encore connus du site (ceux d'avant le compteur sont perdus)."""
+    if not account_id or n <= 0:
+        return
+    known = None
+    rec = get_account(account_id)
+    if rec is not None and "uploads_total" not in rec:
+        known = _known_files(account_id)          # compte déjà le fichier qui vient d'arriver
+    with _json_lock:
+        data = _load()
+        rec = data["accounts"].get(account_id)
+        if not isinstance(rec, dict):
+            return
+        rec["uploads_total"] = known if known is not None else int(rec.get("uploads_total") or 0) + n
+        rec["last_upload_at"] = _now_iso()
+        save_json(ACCOUNTS_FILE, data)
+
+
+def last_activity(rec: dict) -> tuple[str, str]:
+    """Dernière activité d'un compte, même sans retaper son mot de passe (la session reste ouverte) :
+    (date, « visite », « envoi », « extension » ou « connexion »)."""
+    # à égalité, la première l'emporte : un envoi dit plus qu'une simple visite
+    seen = [(str(rec.get("last_upload_at") or ""), "envoi"), (str(rec.get("ext_key_last_used") or ""), "extension")]
+    seen += [(str(d.get("seen") or ""), "visite") for d in (rec.get("devices") or []) if isinstance(d, dict)]
+    seen.append((str(rec.get("last_login_at") or ""), "connexion"))
+    from .time_service import parse_dt
+    when, how = max(seen, key=lambda x: parse_dt(x[0])) if seen else ("", "")
+    return (when, how) if when else ("", "")
+
+
+def uploads_total(rec: dict, account_id: str) -> int:
+    """Total des envois d'un compte (pour l'admin), même sans envoi depuis la mise en place du compteur."""
+    if "uploads_total" in rec:
+        return int(rec.get("uploads_total") or 0)
+    return _known_files(account_id)
+
+
 # ------------------------------------------------------------------ validation
 
 def normalize_email(email: str) -> str:
@@ -330,6 +374,8 @@ def delete_account(account_id: str) -> int:
         data = _load()
         data["accounts"].pop(account_id, None)
         save_json(ACCOUNTS_FILE, data)
+    from pixshare.services.account_log_service import forget_account
+    forget_account(account_id)                      # ses lignes du journal des connexions aussi
     if current_account_id() == account_id:
         logout()
     return removed
@@ -339,7 +385,8 @@ def delete_account(account_id: str) -> int:
 
 def login(rec: dict, device_id: str = "") -> None:
     """Ouvre la session sur CET appareil (déjà reconnu, ou qui vient d'être vérifié)."""
-    from pixshare.services import device_service
+    from pixshare.services import account_log_service as journal, device_service
+    journal.record(rec["id"], journal.LOGIN if device_id else journal.NEW_DEVICE)   # journal de l'admin
     device_id = device_id or device_service.trust_current(rec["id"])
     session[SESSION_KEY] = {"id": rec["id"], "v": int(rec.get("pw_ver") or 0), "d": device_id}
     session.permanent = True
