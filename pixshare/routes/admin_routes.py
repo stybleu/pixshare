@@ -1255,12 +1255,14 @@ def admin_accounts():
     only = (request.args.get("journal") or "").strip()
     login_log = recent(200, account_id=only)
     from pixshare.services.cgu_notice_service import progress as cgu_progress
+    from pixshare.services.account_inactivity_service import closing_dates
     log_filter = next((r.get("email") for r in rows if r["id"] == only), "") if only else ""
     rows.sort(key=lambda r: r.get("created_at") or "", reverse=True)
     return render_template(
         "admin_accounts.html",
         login_log=login_log,
         cgu_notice=cgu_progress(),
+        closing=closing_dates(),
         log_keep_days=KEEP_DAYS,
         log_filter=log_filter,
         rows=rows,

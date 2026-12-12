@@ -131,6 +131,7 @@
           <strong class="text-break">{{ r.email }}</strong>
           {% if not r.confirmed_at %}<span class="badge text-bg-secondary">non confirmé</span>{% endif %}
           {% if r.status == "suspended" %}<span class="badge text-bg-danger">suspendu</span>{% endif %}
+          {% if closing and closing.get(r.id) %}<span class="badge text-bg-warning">inutilisé : fermeture le {{ closing[r.id]|date_fr }} (prévenu par mail)</span>{% endif %}
           {% if r.strikes %}<span class="badge text-bg-warning">{{ r.strikes }}{% if strikes_max %}/{{ strikes_max }}{% endif %} image(s) refusée(s)</span>{% endif %}
           {% set p = r.plan or {} %}
           {% if p %}

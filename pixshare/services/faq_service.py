@@ -88,6 +88,10 @@ def faq() -> list[dict]:
             ("Comment supprimer mon compte ?",
              "Dans « Mon compte », en bas de la page : « Supprimer mon compte ». Toutes vos photos, vos vidéos et vos albums "
              "sont alors supprimés, définitivement.", []),
+            ("Mon compte peut-il être fermé si je ne l'utilise pas ?",
+             "Oui, au bout de 6 mois sans aucune connexion, aucune visite du site avec votre compte connecté et aucun envoi. "
+             "Vous êtes prévenu par mail un mois avant, puis chaque semaine : il suffit de vous connecter pour garder "
+             "votre compte. Sinon, il est fermé avec ses photos, ses vidéos et ses albums.", []),
         ]),
     ]
     if albums:

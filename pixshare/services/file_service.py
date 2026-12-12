@@ -528,6 +528,11 @@ def cleanup_expired_soon(interval: float = 60.0) -> int:
         send_pending()
     except Exception:
         current_app.logger.exception("Mails des nouvelles CGU non envoyés")
+    try:  # comptes inutilisés depuis 6 mois : prévenus 1 mois avant puis chaque semaine, puis fermés
+        from .account_inactivity_service import run as close_idle_accounts
+        close_idle_accounts()
+    except Exception:
+        current_app.logger.exception("Vérification des comptes inutilisés non faite")
     return removed
 
 
