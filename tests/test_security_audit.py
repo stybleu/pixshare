@@ -235,7 +235,7 @@ def test_post_without_csrf_token_is_refused(app, mails):
     # API de l'extension : clé personnelle, pas de cookie. Lien de modération par mail : sans lien signé valable,
     # rien ne se passe (et avec, le jeton du formulaire est exigé).
     # « /partager » (menu Partager d'Android) ne fait rien côté serveur : il renvoie juste à l'accueil.
-    skip = {"extension.upload", "admin.mail_review", "seo.share_target"}
+    skip = {"extension.upload", "seo.share_target"}
     for rule in app.url_map.iter_rules():
         if "POST" not in rule.methods or rule.endpoint in skip:
             continue

@@ -49,7 +49,7 @@ def test_contact_appeal_type(make_app):
 def test_legal_notice_is_up_to_date(make_app):
     html = make_app().test_client().get("/mentions-legales").get_data(as_text=True)
     assert "ne demande pas la création de compte" not in html and "facultative" in html
-    assert "Cloudflare Turnstile" in html and "aperçu réduit" in html
+    assert "Cloudflare Turnstile" in html and "jamais envoyée par e-mail" in html
     assert "utilise le" not in html
 
 

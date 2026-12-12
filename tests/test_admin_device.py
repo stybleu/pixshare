@@ -1,4 +1,4 @@
-"""Admin réservé à un seul appareil : ailleurs, l'admin, sa connexion et les liens des mails de modération
+"""Admin réservé à un seul appareil : ailleurs, l'admin et sa connexion
 sont fermés ; changement d'appareil confirmé par mail (adresse des alertes) ; secours ADMIN_DEVICE_RESET."""
 import re
 from urllib.parse import urlparse
@@ -30,7 +30,7 @@ def test_reserved_admin_is_closed_on_other_devices(make_app):
     assert "Admin réservé à un autre appareil" in page and 'name="password"' not in page  # aucun mot de passe à essayer
     try_login(other)                                                                    # même les bons identifiants…
     assert other.get("/admin").status_code == 404
-    for path in ("/admin", "/admin/settings", "/admin/blocked-ips", "/moderation/abc", "/moderation/abc/image"):
+    for path in ("/admin", "/admin/settings", "/admin/blocked-ips"):
         assert other.get(path).status_code == 404                                       # …mais rien ne s'ouvre
     thief = app.test_client()                                                           # session admin copiée
     with phone.session_transaction() as s:

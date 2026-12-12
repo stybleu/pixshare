@@ -1,11 +1,11 @@
 """Admin réservé à un seul appareil.
 
 L'appareil choisi garde un jeton aléatoire dans un cookie ; le serveur n'en garde que l'empreinte.
-Sur tout autre appareil, l'admin, sa connexion et les liens des mails de modération sont fermés.
+Sur tout autre appareil, l'admin et sa connexion sont fermés.
 
 Appareil perdu ou en panne :
 - depuis un autre appareil, la page de connexion ne demande aucun mot de passe : elle envoie seulement
-  un lien à l'adresse des alertes de modération (MAIL_TO), valable 30 minutes ;
+  un lien à l'adresse de l'admin (MAIL_TO), valable 30 minutes ;
 - en dernier recours (mails en panne) : ADMIN_DEVICE_RESET=1 sur Render suspend la restriction,
   le temps de réserver un nouvel appareil, puis on retire la variable.
 """

@@ -213,14 +213,14 @@
     <p class="mb-2">
       {% if admin_device.this_device %}✅ L'admin est réservé à <strong>cet appareil</strong>{% else %}L'admin est réservé à un autre appareil{% endif %}
       {% if admin_device.label %}({{ admin_device.label }}{% if admin_device.at %}, depuis le {{ admin_device.at[:10] }}{% endif %}){% endif %}.
-      Ailleurs, l'admin, sa connexion et les liens des mails de modération sont fermés.
+      Ailleurs, l'admin et sa connexion sont fermés.
     </p>
     {% else %}
     <p class="mb-2">Aujourd'hui, l'admin s'ouvre depuis n'importe quel appareil avec tes identifiants.</p>
     {% endif %}
     <div class="small text-muted mb-3">
       Appareil perdu ou en panne : sur un autre appareil, la page de connexion propose de changer d'appareil ;
-      un lien de confirmation part à l'adresse des alertes de modération{% if not mail_ready %} (⚠️ mails pas encore configurés){% endif %}.
+      un lien de confirmation part à ton adresse admin (<code>MAIL_TO</code>){% if not mail_ready %} (⚠️ mails pas encore configurés){% endif %}.
       Si les mails ne marchent pas : ajoute <code>ADMIN_DEVICE_RESET=1</code> sur Render, réserve le nouvel appareil, puis retire la variable.
     </div>
     <form method="post" action="{{ url_for('admin.admin_device_settings') }}" class="d-flex flex-wrap gap-2">
@@ -485,15 +485,10 @@
 
 <div class="card shadow-sm mt-4" id="mail">
   <div class="card-body">
-    <h2 class="h5">Alerte par e-mail</h2>
-    <div class="text-muted small mb-3">Tu reçois un mail quand NudeNet met une image de côté « à vérifier » : 1 mail au plus toutes les 5 minutes, avec la liste des images en attente.</div>
+    <h2 class="h5">E-mail du site</h2>
+    <div class="text-muted small mb-3">Sert aux mails des comptes, au changement d'appareil de l'admin et à l'alerte de place disque. Aucun mail n'est envoyé pour les images à vérifier : elles t'attendent dans l'admin.</div>
     {% if mail_ready %}
       <div class="mb-2"><span class="badge text-bg-success">Configuré</span></div>
-      <div class="small mb-2">
-        Dernière alerte envoyée : <strong>{{ mail_alert.last_sent_at|date_fr if mail_alert.last_sent_at else "jamais" }}</strong>
-        {% if mail_alert.unsent %}· <span class="badge text-bg-warning">{{ mail_alert.unsent }} image(s) à vérifier pas encore annoncée(s)</span>{% endif %}
-        {% if mail_alert.last_error %}<div class="text-danger mt-1">Dernier échec : {{ mail_alert.last_error }}</div>{% endif %}
-      </div>
       <form method="post" action="{{ url_for('admin.admin_mail_test') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="btn btn-outline-primary btn-sm" type="submit">Envoyer un mail de test</button>

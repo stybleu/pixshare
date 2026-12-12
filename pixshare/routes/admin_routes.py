@@ -392,7 +392,7 @@ def admin_login():
 
 def _change_device_page():
     """Sur un autre appareil : aucun mot de passe demandé (personne ne peut en essayer). Seulement un lien
-    envoyé à l'adresse des alertes de modération ; le mot de passe se tape ensuite sur l'appareil confirmé."""
+    envoyé à l'adresse de l'admin (MAIL_TO) ; le mot de passe se tape ensuite sur l'appareil confirmé."""
     from pixshare.services import admin_device_service as device
     page = lambda code=200: (render_template("admin_login.html", device_mode=True, mail_ok=mail_configured(),
                                              version=current_app.config["APP_VERSION"]), code)
@@ -417,7 +417,7 @@ def _change_device_page():
         "Si ce n'est pas toi : ignore ce mail. Sans ce lien, rien ne change.",
     )
     if sent:
-        flash("Mail envoyé à l'adresse des alertes de modération : ouvre le lien sur cet appareil (30 minutes).", "success")
+        flash("Mail envoyé à ton adresse admin : ouvre le lien sur cet appareil (30 minutes).", "success")
     else:
         current_app.logger.warning("Mail de changement d'appareil admin non envoyé : %s", error)
         flash("Le mail n'a pas pu partir. Dernier recours : ADMIN_DEVICE_RESET=1 sur Render.", "danger")
@@ -484,7 +484,7 @@ def admin_device_settings():
     response = make_response(redirect(url_for("admin.admin_settings") + "#appareil"))
     if request.form.get("action") == "reserve":
         device.reserve(response)
-        flash("🔒 Admin réservé à cet appareil. Ailleurs, l'admin et les liens des mails de modération sont fermés ; "
+        flash("🔒 Admin réservé à cet appareil. Ailleurs, l'admin est fermé ; "
               "en cas de panne, la page de connexion permet de changer d'appareil par mail.", "success")
     elif request.form.get("action") == "release":
         device.release()
@@ -768,7 +768,6 @@ def admin_settings():
         support_now=get_support_url(),
         mail_ready=mail_configured(),
         plane_frequencies=_plane_frequencies(),
-        mail_alert=_mail_alert_status(),
         settings_export=export_settings(),
         settings_export_saved=export_matches_env(),
         nsfw=_nsfw_context(),
@@ -812,14 +811,6 @@ def _env_check() -> dict:
         return check()
     except Exception:
         return {"groups": [], "problems": [("warning", "Vérification des variables impossible.")]}
-
-
-def _mail_alert_status() -> dict:
-    try:
-        from pixshare.services.mail_service import alert_status
-        return alert_status()
-    except Exception:
-        return {}
 
 
 def _nsfw_context() -> dict:
@@ -935,7 +926,7 @@ def admin_absent_settings():
 def admin_mail_test():
     """Envoie un mail de test pour vérifier la configuration SMTP."""
     validate_csrf()
-    ok, detail = send_mail_now("PixShare : mail de test", "Si tu lis ce message, les alertes par mail fonctionnent ✅\n")
+    ok, detail = send_mail_now("PixShare : mail de test", "Si tu lis ce message, les mails du site fonctionnent ✅\n")
     flash("Mail de test envoyé ✅" if ok else f"Échec de l'envoi : {detail}", "success" if ok else "warning")
     return redirect(url_for("admin.admin_settings") + "#mail")
 
@@ -956,48 +947,6 @@ def admin_nsfw_run():
     if status["waiting"] and nsfw_effective_settings()["enabled"]:
         app = current_app._get_current_object()
         response.call_on_close(lambda: nsfw_run_after_response(app))
-    return response
-
-
-@admin_bp.route("/moderation/<token>", methods=["GET", "POST"], endpoint="mail_review")
-def mail_review(token):
-    """Page de décision ouverte depuis le mail d'alerte (sans connexion : le lien signé suffit)."""
-    from pixshare.services import review_link_service as rl
-
-    file_id, error = rl.read_token(token)
-    meta = rl.waiting_meta(file_id) if file_id else None
-    outcome = ""
-    if request.method == "POST" and file_id and not error:
-        validate_csrf()
-        action = request.form.get("action")
-        hours = None
-        if action == "delete" and request.form.get("block") == "1":
-            hours = _form_block_hours() or 0  # 0 = définitif
-        outcome = rl.decide(file_id, action, notify=request.form.get("notify") == "1", block_hours=hours)
-        meta = None
-    response = make_response(render_template(
-        "mail_review.html", token=token, error=error, meta=meta, outcome=outcome,
-        preselect=request.args.get("a", ""), label=nsfw_class_label((meta or {}).get("moderation_label")),
-        version=current_app.config["APP_VERSION"],
-    ))
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["X-Robots-Tag"] = "noindex, nofollow"
-    return response
-
-
-@admin_bp.route("/moderation/<token>/image", methods=["GET"], endpoint="mail_review_image")
-def mail_review_image(token):
-    from pixshare.services import review_link_service as rl
-
-    file_id, error = rl.read_token(token)
-    meta = rl.waiting_meta(file_id) if file_id and not error else None
-    if not meta or not os.path.isfile(rl.image_path(meta)):
-        abort(404)
-    response = send_file(rl.image_path(meta), conditional=True, max_age=0)
-    response.headers["Cache-Control"] = "private, no-store"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["X-Robots-Tag"] = "noindex, noimageindex"
     return response
 
 

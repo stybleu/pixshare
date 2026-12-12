@@ -115,7 +115,7 @@ def _referrer_label() -> str:
 
 
 def _page_label(path: str) -> str:
-    for prefix in ("/image/", "/view/", "/file/", "/download/", "/moderation/"):
+    for prefix in ("/image/", "/view/", "/file/", "/download/"):
         if path.startswith(prefix):
             return prefix + "…"
     return path[:40] or "/"
