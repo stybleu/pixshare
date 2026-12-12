@@ -523,6 +523,11 @@ def cleanup_expired_soon(interval: float = 60.0) -> int:
         removed += cleanup_inactive()
     except Exception:
         current_app.logger.exception("Nettoyage des fichiers sans vue non fait")
+    try:  # CGU changées : un mail à chaque membre, une seule fois (rien pour les visiteurs)
+        from .cgu_notice_service import send_pending
+        send_pending()
+    except Exception:
+        current_app.logger.exception("Mails des nouvelles CGU non envoyés")
     return removed
 
 
