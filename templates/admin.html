@@ -167,7 +167,16 @@
           {% set _views_badge %}<span class="views-badge{% if f.view_limit_enabled and f.views_remaining == 0 %} views-badge-max{% endif %}"
                       title="{{ f.views or 0 }} vue(s){% if f.view_limit_enabled %} sur {{ f.max_views }} autorisée(s){% endif %}">👁 {{ f.views or 0 }}{% if f.view_limit_enabled %} / {{ f.max_views }}{% endif %}</span>{% endset %}
           {% if f.has_public_file and f.raw_url and f.previewable %}
-            {% if is_video %}
+            {% if f.is_pdf %}
+              <a href="{{ f.raw_url }}" target="_blank" rel="noopener" class="preview-link" aria-label="Ouvrir le PDF {{ f.original }}">
+                {{ _views_badge }}
+                {% if f.pdf_preview_url %}
+                <img src="{{ f.pdf_preview_url }}" alt="1re page de {{ f.original }}" class="file-preview" loading="lazy">
+                {% else %}
+                <div class="file-placeholder">📄 PDF</div>
+                {% endif %}
+              </a>
+            {% elif is_video %}
               <a href="{{ f.raw_url }}" target="_blank" rel="noopener" class="preview-link" aria-label="Ouvrir la vidéo {{ f.original }}">
                 {{ _views_badge }}
                 <video class="file-preview-video" controls preload="metadata">
@@ -195,7 +204,7 @@
           <div class="p-3">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
               <div class="file-name">
-                <div class="fw-semibold">{{ f.original }}</div>
+                <div class="fw-semibold">{{ f.original }}{% if f.is_pdf %} <span class="badge text-bg-light border">📄 PDF{% if f.pdf_pages %} · {{ f.pdf_pages }} p.{% endif %}</span>{% endif %}</div>
                 <div class="text-muted small">ID : <code>{{ f.id }}</code></div>
               </div>
 
@@ -287,12 +296,17 @@
                 </div>
                 {% if f.moderation_decision == "manual_review" %}
                   <div class="small text-muted mb-2">
-                    {% if f.moderation_label %}Détection : <strong>{{ f.moderation_label_fr or f.moderation_label }}</strong>{% endif %}
+                    {% if f.moderation_label %}Détection : <strong>{{ f.moderation_label_fr or f.moderation_label }}</strong>{% if f.moderation_page %} (page {{ f.moderation_page }}){% endif %}{% endif %}
                     {% if f.moderation_score is not none %} — score {{ "%.2f"|format(f.moderation_score) }}{% endif %}
                     {% if f.reports_count %}<div>Signalements : <strong>{{ f.reports_count }}</strong> ({{ f.reports_summary }})</div>{% endif %}
                   </div>
                 {% endif %}
-                {% if f.review_url %}
+                {% if f.review_url and f.is_pdf %}
+                  <a href="{{ f.review_url }}" target="_blank" rel="noopener" class="d-block mb-2">
+                    {% if f.review_image_url %}<img src="{{ f.review_image_url }}" alt="1re page du PDF" class="file-preview mb-1" loading="lazy">{% endif %}
+                    📄 Ouvrir le PDF ({{ f.pdf_pages }} page{{ "s" if f.pdf_pages > 1 }}){% if f.moderation_page %} : regarde la page {{ f.moderation_page }}{% endif %}
+                  </a>
+                {% elif f.review_url %}
                   <a href="{{ f.review_url }}" target="_blank" rel="noopener">
                     <img src="{{ f.review_url }}" alt="Aperçu privé" class="file-preview mb-2" loading="lazy"
                          {% if f.thumb_url %}onerror="this.onerror=null;this.src='{{ f.thumb_url }}'"{% endif %}>

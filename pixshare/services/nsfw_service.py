@@ -246,8 +246,27 @@ def extract_views(data: bytes, tiling: bool = True) -> list[bytes]:
         return views
 
 
+def pdf_views(data: bytes, tiling: bool = True):
+    """Document PDF : chaque page, rendue en image, est analysée comme une photo. Une page qui contient des
+    images est aussi découpée en morceaux ; une page de texte seul n'a besoin que de la vue d'ensemble."""
+    from pixshare.services.pdf_service import iter_pages
+    for number, rgb, has_images in iter_pages(data):
+        overview = rgb.copy()
+        overview.thumbnail((ANALYSIS_SIDE, ANALYSIS_SIDE))
+        yield number, _png(overview)
+        if tiling and has_images and min(rgb.size) >= TILE_MIN_SIDE:
+            for box in tile_boxes(rgb.size):
+                yield number, _png(rgb.crop(box))
+
+
 def analyze_bytes(data: bytes, tiling: bool = True, classes=None) -> tuple[str | None, float]:
     """Renvoie (classe explicite la plus forte, son score). Lève une exception si l'analyse est impossible."""
+    label, score, _page = analyze_with_page(data, tiling, classes)
+    return label, score
+
+
+def analyze_with_page(data: bytes, tiling: bool = True, classes=None) -> tuple[str | None, float, int]:
+    """Comme analyze_bytes, plus le numéro de la page en cause pour un PDF (0 pour une photo)."""
     detector = _get_detector()
     if detector is None:
         raise RuntimeError("NudeNet indisponible")
@@ -255,7 +274,12 @@ def analyze_bytes(data: bytes, tiling: bool = True, classes=None) -> tuple[str |
     wanted = EXPLICIT_CLASSES if classes is None else set(classes)
     best_label: str | None = None
     best_score = 0.0
-    for frame in extract_views(data, tiling):
+    best_page = 0
+    if data[:5] == b"%PDF-":
+        views = pdf_views(data, tiling)
+    else:
+        views = ((0, frame) for frame in extract_views(data, tiling))
+    for page, frame in views:
         temp_path = ""
         try:
             with tempfile.NamedTemporaryFile(prefix="pixshare_nsfw_", suffix=".png", delete=False) as tmp:
@@ -270,8 +294,8 @@ def analyze_bytes(data: bytes, tiling: bool = True, classes=None) -> tuple[str |
             label = str(detection.get("class") or "")
             score = float(detection.get("score") or 0.0)
             if label in wanted and score > best_score:
-                best_label, best_score = label, score
-    return best_label, best_score
+                best_label, best_score, best_page = label, score, page
+    return best_label, best_score, best_page
 
 
 def test_image(data: bytes) -> dict:
@@ -372,7 +396,7 @@ def _is_waiting_image(meta: Any) -> bool:
     if str(meta.get("moderation_decision") or "pending").lower() != "pending":
         return False  # déjà en revue manuelle
     name = os.path.basename(str(meta.get("server_name") or ""))
-    return os.path.splitext(name)[1].lower() in IMAGE_EXTENSIONS
+    return os.path.splitext(name)[1].lower() in IMAGE_EXTENSIONS or name.lower().endswith(".pdf")
 
 
 def waiting_image_ids(db: dict, limit: int) -> list[str]:
@@ -464,7 +488,7 @@ def _process_one(file_id: str, review_threshold: float, block_threshold: float, 
                 bump_stat("auto_approved")
                 bump_stat("admin_ok_approved")
             return
-        label, score = analyze_bytes(data, tiling, classes)
+        label, score, page = analyze_with_page(data, tiling, classes)
     except Exception as exc:
         outcome = _record_failure(file_id, f"{type(exc).__name__}: {exc}")
         stats["errors"] += 1
@@ -479,6 +503,8 @@ def _process_one(file_id: str, review_threshold: float, block_threshold: float, 
     if not _is_waiting_image(meta):
         return
 
+    if page:
+        meta["moderation_page"] = page  # PDF : page où le filtre a vu le plus de risque (pour l'admin)
     decision = decide(label, score, review_threshold, block_threshold)
     if member and decision == "reject" and not member_rules["reject_direct"]:
         decision = "review"  # membre : par défaut jamais de suppression automatique, l'admin décide

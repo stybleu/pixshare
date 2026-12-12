@@ -2,7 +2,9 @@
 {% block robots %}<meta name="robots" content="noindex, nofollow, noimageindex">{% endblock %}
 
 {% block content %}
-<style>.audio-card{background:linear-gradient(135deg,rgba(99,102,241,.10),rgba(236,72,153,.10));}</style>
+<style>.audio-card{background:linear-gradient(135deg,rgba(99,102,241,.10),rgba(236,72,153,.10));}
+.pdf-card{background:#f1f3f5;}
+.pdf-page{max-height:45vh;background:#fff;}</style>
 
 <div class="container py-4 text-center">
 
@@ -45,6 +47,21 @@
         </div>
       {% endif %}
 
+      <!-- 📄 PDF : la 1re page en aperçu, le document s'ouvre dans le lecteur du navigateur -->
+      {% if is_pdf %}
+        <div class="pdf-card rounded-3 p-3 mb-3">
+          {% if pdf_preview %}
+          <a href="{{ file_url }}" target="_blank" rel="noopener" title="Ouvrir le PDF">
+            <img src="{{ file_url }}?m=1" class="img-fluid rounded border shadow-sm pdf-page"
+                 alt="Première page de {{ file.original_name if file and file.original_name else 'ce PDF' }}">
+          </a>
+          {% else %}
+          <div class="display-4" aria-hidden="true">📄</div>
+          {% endif %}
+          <div class="small text-muted mt-2">📄 Document PDF{% if pdf_pages %} · {{ pdf_pages }} page{{ "s" if pdf_pages > 1 }}{% endif %}{% if pdf_preview and pdf_pages > 1 %} · aperçu de la 1re page{% endif %}</div>
+        </div>
+      {% endif %}
+
       <!-- 🎥 Vidéo -->
       {% if is_video %}
         <video controls class="w-100 mb-3 rounded">
@@ -53,9 +70,18 @@
       {% endif %}
 
       <!-- 📥 Télécharger -->
+      {% if is_pdf %}
+      <a href="{{ file_url }}" target="_blank" rel="noopener" class="btn btn-success mb-2">
+        📄 Ouvrir le PDF
+      </a>
+      <a href="{{ download_url }}" class="btn btn-primary mb-2">
+        ⬇ Télécharger le PDF
+      </a>
+      {% else %}
       <a href="{{ file_url }}" class="btn btn-primary mb-2" download>
         ⬇ Télécharger
       </a>
+      {% endif %}
       {% if is_document %}
       <a href="{{ url_for('public.download_pdf', file_id=file_id) }}" class="btn btn-outline-primary mb-2">
         📄 Télécharger en PDF (A4)
@@ -79,9 +105,11 @@
   </button>
   {% include "_qr_fullscreen.html" %}
   {% endif %}
+  {% if not is_pdf %}
   <a href="{{ file_url }}" target="_blank" class="btn btn-success">
     🔗 {% if is_audio %}Écouter dans un nouvel onglet{% elif is_video %}Ouvrir la vidéo directement{% else %}Ouvrir l'image directement{% endif %}
   </a>
+  {% endif %}
 </div>
       </div>
 

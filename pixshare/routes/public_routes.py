@@ -17,6 +17,8 @@ from pixshare.services.file_service import (
     accepted_formats,
     allowed_file,
     is_audio_filename,
+    is_pdf_filename,
+    pdf_allowed,
     can_keep_uploads,
     cleanup_expired,
     delete_by_id,
@@ -250,6 +252,16 @@ def flash_pending_moderation_notice():
 
 MAX_FILES_PER_SEND = 10
 AUDIO_FOR_MEMBERS = "Les sons (MP3, OGG, WAV…) sont réservés aux comptes gratuits : créez-en un en une minute pour les envoyer."
+PDF_FOR_MEMBERS = "Les documents PDF sont réservés aux comptes gratuits : créez-en un en une minute pour les envoyer."
+
+
+def _members_only_message(safe_name: str) -> str:
+    """Format réservé aux comptes (son, PDF) : on explique au lieu de dire « format non accepté »."""
+    if is_audio_filename(safe_name):
+        return AUDIO_FOR_MEMBERS
+    if is_pdf_filename(safe_name) and not (current_account() or is_admin()):
+        return PDF_FOR_MEMBERS
+    return ""
 
 
 def _save_several(files, too_many, ip, guest_token, keep, view_limit_enabled, max_views, max_size_bytes, password):
@@ -261,9 +273,8 @@ def _save_several(files, too_many, ip, guest_token, keep, view_limit_enabled, ma
     for index, upload in enumerate(files):
         original = upload.filename
         safe_name = secure_filename(original)
-        if not safe_name or not allowed_file(safe_name, member=guest_pass.features_unlocked()):
-            problems.append(f"« {original} » : " + (AUDIO_FOR_MEMBERS if is_audio_filename(safe_name)
-                                                   else "format non accepté"))
+        if not safe_name or not allowed_file(safe_name, member=guest_pass.features_unlocked(), pdf=pdf_allowed()):
+            problems.append(f"« {original} » : " + (_members_only_message(safe_name) or "format non accepté"))
             continue
         if index:  # le premier a déjà été compté par la vérification commune
             rate = check_upload_rate(rate_key, exempt=is_admin(), limit=get_uploads_per_hour(account or False))
@@ -282,8 +293,8 @@ def _save_several(files, too_many, ip, guest_token, keep, view_limit_enabled, ma
         except BannedImageError:
             problems.append(f"« {original} » : image déjà refusée par la modération")
             continue
-        except FileContentError:
-            problems.append(f"« {original} » : ce n'est pas une vraie photo ou vidéo")
+        except FileContentError as exc:
+            problems.append(f"« {original} » : " + (getattr(exc, "reason", "") or "ce n'est pas une vraie photo ou vidéo"))
             continue
         saved.append(new_id)
         if requires_image_moderation(safe_name):
@@ -393,11 +404,11 @@ def index():
                 flash("Nom de photo invalide.", "danger")
                 return attach_guest_cookie(redirect(url_for("public.index")))
 
-            if not allowed_file(safe_name, member=guest_pass.features_unlocked()):
-                if is_audio_filename(safe_name):
-                    flash(AUDIO_FOR_MEMBERS, "info")
+            if not allowed_file(safe_name, member=guest_pass.features_unlocked(), pdf=pdf_allowed()):
+                if _members_only_message(safe_name):
+                    flash(_members_only_message(safe_name), "info")
                 else:
-                    flash(f"Ce format n'est pas accepté. Formats acceptés : {accepted_formats(guest_pass.features_unlocked())}", "danger")
+                    flash(f"Ce format n'est pas accepté. Formats acceptés : {accepted_formats(guest_pass.features_unlocked(), pdf_allowed())}", "danger")
                 return attach_guest_cookie(redirect(url_for("public.index")))
 
             content_length = request.content_length or 0
@@ -425,11 +436,13 @@ def index():
             except BannedImageError:
                 flash(BANNED_MESSAGE, "danger")
                 return attach_guest_cookie(redirect(url_for("public.index")))
-            except FileContentError:
-                flash(CONTENT_ERROR_MESSAGE, "danger")
+            except FileContentError as exc:
+                flash(str(exc) or CONTENT_ERROR_MESSAGE, "danger")
                 return attach_guest_cookie(redirect(url_for("public.index")))
 
-            if requires_image_moderation(safe_name):
+            if requires_image_moderation(safe_name) and is_pdf_filename(safe_name):
+                flash("PDF reçu ✅ Vérification automatique des pages en cours : son lien s'affiche dès qu'il est validé.", "info")
+            elif requires_image_moderation(safe_name):
                 flash("Image reçue ✅ Vérification automatique en cours : son lien s'affiche dès qu'elle est validée.", "info")
             elif permanent:
                 flash("Envoi réussi ✅ (sans expiration)", "success")
@@ -515,6 +528,7 @@ def index():
         limits=limits_table(),
         accounts_open=accounts_enabled(),
         guest_pass=(not current_account() and not is_admin() and guest_pass.offered()),
+        pdf_ok=pdf_allowed(),
         guest_pass_per_hour=guest_pass.per_hour(),
         guest_usage=(guest_pass.usage(ip, guest_token) if not current_account() and not is_admin()
                      and guest_pass.offered() else None),
@@ -845,6 +859,10 @@ def public_file(file_id):
             is_image=is_image_filename(meta.get("original_name", "")),
             is_video=is_video_filename(meta.get("original_name", "")),
             is_audio=is_audio_filename(meta.get("original_name", "")),
+            is_pdf=is_pdf_filename(meta.get("server_name", "")),
+            pdf_pages=int(meta.get("pdf_pages") or 0),
+            pdf_preview=(is_pdf_filename(meta.get("server_name", "")) and not meta.get("view_limit_enabled")
+                         and os.path.isfile(medium_path(file_id))),
             is_document=bool(meta.get("document_scan")),
         )
     )

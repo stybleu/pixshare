@@ -41,6 +41,14 @@ class FileContentError(ValueError):
     """Le contenu du fichier ne correspond pas à son extension (ex. une page web renommée en .png)."""
 
 
+class PdfRefusedError(FileContentError):
+    """PDF refusé (script, pièce jointe cachée, mot de passe, trop de pages…). Le message s'affiche tel quel."""
+
+    def __init__(self, reason: str):
+        self.reason = reason                       # « ce PDF contient un script… » (dans une liste)
+        super().__init__(reason[:1].upper() + reason[1:] + ".")
+
+
 CONTENT_ERROR_MESSAGE = "Ce fichier n'est pas une vraie photo, vidéo ou son : il a été refusé."
 
 _HEIF_BRANDS = {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1", b"avif", b"avis", b"mif2"}
@@ -61,6 +69,8 @@ def detect_media_kinds(head: bytes) -> set:
         return {"video", "audio"}
     if riff and h[8:12] == b"AVI ":
         return {"video"}
+    if h.startswith(b"%PDF-"):
+        return {"pdf"}
     if (riff and h[8:12] == b"WAVE") or h.startswith(b"fLaC") or h.startswith(b"ID3") or h.startswith(b"ADIF"):
         return {"audio"}
     if len(h) > 1 and h[0] == 0xFF and (h[1] & 0xE0) == 0xE0:     # trame MP3 / AAC
@@ -74,7 +84,8 @@ def content_matches_extension(head: bytes, ext: str) -> bool:
     ext = (ext or "").lower()
     family = ("image" if ext in IMAGE_EXTENSIONS or ext == ".avif" else
               "video" if ext in VIDEO_EXTENSIONS else
-              "audio" if ext in AUDIO_EXTENSIONS else "")
+              "audio" if ext in AUDIO_EXTENSIONS else
+              "pdf" if ext == PDF_EXTENSION else "")
     return bool(family) and family in detect_media_kinds(head)
 
 
@@ -97,6 +108,8 @@ VIDEO_EXTENSIONS = {".mp4", ".webm", ".avi", ".mov"}
 # Sons : réservés aux membres (identifiables : la musique piratée est le principal risque).
 # Le WMA n'est lu par aucun navigateur : pas accepté.
 AUDIO_EXTENSIONS = {".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".flac"}
+# Documents PDF : réservés aux comptes et à l'admin ; chaque page passe au filtre comme une photo.
+PDF_EXTENSION = ".pdf"
 PREVIEW_IMAGE_EXTENSIONS = {
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".avif",
     ".jfif", ".jpe", ".apng",
@@ -122,7 +135,7 @@ def requires_image_moderation(extension_or_filename: str) -> bool:
     """Return True when a newly uploaded file must wait for image moderation."""
     value = (extension_or_filename or "").lower()
     extension = value if value.startswith(".") else os.path.splitext(value)[1].lower()
-    if extension not in IMAGE_EXTENSIONS:
+    if extension not in IMAGE_EXTENSIONS and extension != PDF_EXTENSION:
         return False
     # L'image n'attend que si NudeNet va vraiment l'analyser. Sinon (NudeNet
     # désactivé dans l'admin, ou pas installé), personne ne la validerait et
@@ -160,23 +173,50 @@ def is_image_extension(ext: str) -> bool:
     return ext in IMAGE_EXTENSIONS
 
 
-def allowed_file(filename: str, member: bool = False) -> bool:
-    """Photos et vidéos pour tous ; les sons en plus pour les membres."""
+def allowed_file(filename: str, member: bool = False, pdf: bool = False) -> bool:
+    """Photos et vidéos pour tous ; les sons en plus pour les membres ; les PDF pour les comptes et l'admin."""
     ext = safe_ext(filename)
     if not ext:
         return False
-    return ext[1:] in current_app.config["ALLOWED_EXTENSIONS"] or (member and ext in AUDIO_EXTENSIONS)
+    return (ext[1:] in current_app.config["ALLOWED_EXTENSIONS"] or (member and ext in AUDIO_EXTENSIONS)
+            or (pdf and ext == PDF_EXTENSION))
 
 
 def is_audio_filename(filename) -> bool:
     return bool(filename) and os.path.splitext(str(filename).lower())[1] in AUDIO_EXTENSIONS
 
 
-def accepted_formats(member: bool = False) -> str:
+def is_pdf_filename(filename) -> bool:
+    return bool(filename) and os.path.splitext(str(filename).lower())[1] == PDF_EXTENSION
+
+
+def pdf_allowed() -> bool:
+    """Envoi de PDF : comptes et admin seulement (pas les visiteurs, même avec les options avancées)."""
+    from .pdf_service import available
+    return (bool(_account_id()) or is_admin()) and available()
+
+
+def accepted_formats(member: bool = False, pdf: bool = False) -> str:
     names = sorted(current_app.config["ALLOWED_EXTENSIONS"])
     if member:
         names += sorted(e[1:] for e in AUDIO_EXTENSIONS)
+    if pdf:
+        names.append("pdf")
     return ", ".join(names)
+
+
+def _check_pdf(path: str) -> int:
+    """PDF reçu : vérifié (sinon effacé et refusé), puis débarrassé de ses informations cachées."""
+    from . import pdf_service
+    try:
+        pages = pdf_service.check(path)
+    except pdf_service.PdfRefused as exc:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        raise PdfRefusedError(str(exc)) from exc
+    return pages
 
 
 def generate_file_id() -> str:
@@ -749,7 +789,9 @@ def file_meta(file_id: str, db: dict | None = None):
         return None
 
     is_public = status == "active"
-    previewable = is_public and public_exists and ext in IMAGE_EXTENSIONS.union(VIDEO_EXTENSIONS, AUDIO_EXTENSIONS)
+    previewable = is_public and public_exists and ext in IMAGE_EXTENSIONS.union(VIDEO_EXTENSIONS, AUDIO_EXTENSIONS, {PDF_EXTENSION})
+    is_pdf = ext == PDF_EXTENSION
+    pdf_preview = is_pdf and public_exists and os.path.isfile(medium_path(file_id))
     permanent = bool(meta.get("permanent")) or (not meta.get("expires_at"))
     remaining_h = ""
 
@@ -791,6 +833,11 @@ def file_meta(file_id: str, db: dict | None = None):
         "raw_url": url_for("public.view_file", file_id=file_id, _external=True) if is_public and public_exists else "",
         "previewable": previewable,
         "is_image": previewable and ext in IMAGE_EXTENSIONS,
+        "is_pdf": is_pdf,
+        "pdf_pages": int(meta.get("pdf_pages") or 0),
+        "moderation_page": int(meta.get("moderation_page") or 0),
+        "pdf_preview_url": (url_for("public.view_file", file_id=file_id, m=1, _external=True)
+                            if pdf_preview and is_public else ""),
         "views": int(meta.get("views", 0) or 0),
         "view_limit_enabled": bool(meta.get("view_limit_enabled", False)),
         "max_views": int(meta.get("max_views", 0) or 0),
@@ -805,8 +852,12 @@ def file_meta(file_id: str, db: dict | None = None):
         "protected": bool(meta.get("password_hash")),
         "review_url": (
             url_for("admin.admin_review_preview", file_id=file_id)
-            if status == "pending" and public_exists and ext in IMAGE_EXTENSIONS
+            if status == "pending" and public_exists and (ext in IMAGE_EXTENSIONS or is_pdf)
             else ""
+        ),
+        "review_image_url": (  # PDF en attente : l'image de la 1re page (le lien ouvre le PDF)
+            url_for("admin.admin_review_preview", file_id=file_id, m=1)
+            if status == "pending" and pdf_preview else ""
         ),
         "deleted_at": meta.get("deleted_at", ""),
         "delete_reason": meta.get("delete_reason", ""),
@@ -819,7 +870,7 @@ def file_meta(file_id: str, db: dict | None = None):
         "account_id": meta.get("account_id", ""),
         "owner_preview_url": (
             url_for("account.owner_preview", file_id=file_id, v=meta.get("replace_count") or None)
-            if status in ("active", "pending") and public_exists and ext in IMAGE_EXTENSIONS
+            if status in ("active", "pending") and public_exists and (ext in IMAGE_EXTENSIONS or pdf_preview)
             else ""
         ),
         "replaced_at": meta.get("replaced_at", ""),
@@ -991,7 +1042,7 @@ def _reports_summary(meta: dict) -> str:
 
 def _check_banned(dest: str, client_ip: str = ""):
     """Image déjà refusée ? Identique : on l'efface et on refuse l'envoi. Ressemblante : revue manuelle."""
-    if not is_image_extension(os.path.splitext(dest)[1].lower()):
+    if not (is_image_extension(os.path.splitext(dest)[1].lower()) or dest.lower().endswith(PDF_EXTENSION)):
         return None
     from .image_ban_service import BannedImageError, check_file
     result = check_file(dest)
@@ -1263,7 +1314,8 @@ def save_uploaded_file(
             pass
         raise FileTooLargeError("Fichier trop volumineux.")
 
-    # Photos iPhone -> JPEG, puis retire GPS, appareil, date… (sans toucher aux pixels).
+    pdf_pages = _check_pdf(dest) if ext == PDF_EXTENSION else 0
+    # Photos iPhone -> JPEG, puis retire GPS, appareil, date… (sans toucher aux pixels ; PDF : l'auteur…).
     server_name, dest, ext, original_name = _convert_heic_to_jpeg(dest, server_name, ext, original_name)
     strip_uploaded_image(dest)
     banned = _check_banned(dest, client_ip)
@@ -1275,6 +1327,9 @@ def save_uploaded_file(
         except Exception:
             thumb_path = ""
         create_medium(dest, file_id)
+    elif pdf_pages:
+        from .pdf_service import make_previews
+        thumb_path = make_previews(dest, file_id)   # 1re page : aperçu et miniature
 
     lifetime, permanent = _resolve_web_lifetime(keep_requested)
 
@@ -1292,6 +1347,11 @@ def save_uploaded_file(
         password=password,
         banned=banned,
     )
+    if pdf_pages:
+        db = load_db()
+        if isinstance(db.get(file_id), dict):
+            db[file_id]["pdf_pages"] = pdf_pages
+            save_db(db)
     if applied["filter"]:
         db = load_db()
         if isinstance(db.get(file_id), dict):
@@ -1472,6 +1532,7 @@ def replace_file(file_id: str, file_storage, original_name: str, client_ip: str,
     try:
         if max_size_bytes and os.path.getsize(tmp_dest) > int(max_size_bytes):
             raise FileTooLargeError("Fichier trop volumineux.")
+        pdf_pages = _check_pdf(tmp_dest) if ext == PDF_EXTENSION else 0
         tmp_name, tmp_dest, ext, original_name = _convert_heic_to_jpeg(tmp_dest, tmp_name, ext, original_name)
         strip_uploaded_image(tmp_dest)
         banned = _check_banned(tmp_dest, client_ip)
@@ -1506,9 +1567,17 @@ def replace_file(file_id: str, file_storage, original_name: str, client_ip: str,
         except Exception:
             thumb_path = ""
         create_medium(os.path.join(folder, new_name), file_id)
+    elif pdf_pages:
+        from .pdf_service import make_previews
+        thumb_path = make_previews(os.path.join(folder, new_name), file_id)
 
     db = load_db()
     meta = db.get(file_id) or meta
+    if pdf_pages:
+        meta["pdf_pages"] = pdf_pages
+    else:
+        meta.pop("pdf_pages", None)
+    meta.pop("moderation_page", None)
     now = utcnow().isoformat(timespec="seconds")
     needs_check = requires_image_moderation(new_name)
     meta.update({

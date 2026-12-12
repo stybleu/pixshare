@@ -18,6 +18,7 @@ from pixshare.services.auth_service import is_admin, is_locked, register_fail, r
 from pixshare.services.file_service import (
     FileTooLargeError,
     allowed_file,
+    pdf_allowed,
     attach_guest_cookie,
     claim_device_files,
     get_guest_token,
@@ -543,8 +544,8 @@ def replace(file_id):
         flash("Choisissez la nouvelle photo.", "warning")
         return back
     safe_name = secure_filename(f.filename)
-    if not safe_name or not allowed_file(safe_name, member=True):
-        flash("Ce format n'est pas accepté : seulement des photos, des vidéos et des sons.", "danger")
+    if not safe_name or not allowed_file(safe_name, member=True, pdf=pdf_allowed()):
+        flash("Ce format n'est pas accepté : seulement des photos, des vidéos, des sons et des PDF.", "danger")
         return back
     ip = get_client_ip()
     rate = check_upload_rate(f"acct:{rec['id']}", exempt=is_admin(), limit=get_uploads_per_hour(rec))
@@ -566,8 +567,8 @@ def replace(file_id):
     except BannedImageError:
         flash("Cette image a déjà été refusée par la modération : elle ne peut pas être publiée.", "danger")
         return back
-    except FileContentError:
-        flash(CONTENT_ERROR_MESSAGE, "danger")
+    except FileContentError as exc:
+        flash(str(exc) or CONTENT_ERROR_MESSAGE, "danger")
         return back
     except FileNotFoundError:
         abort(404)
@@ -622,8 +623,8 @@ def photo_filter(file_id):
     except BannedImageError:
         flash("Cette image a déjà été refusée par la modération : elle ne peut pas être publiée.", "danger")
         return back
-    except FileContentError:
-        flash(CONTENT_ERROR_MESSAGE, "danger")
+    except FileContentError as exc:
+        flash(str(exc) or CONTENT_ERROR_MESSAGE, "danger")
         return back
     except FileNotFoundError:
         abort(404)

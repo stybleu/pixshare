@@ -20,7 +20,11 @@ def faq() -> list[dict]:
             ("Quels formats sont acceptés ?",
              "Les images JPG, PNG, GIF, WebP, HEIC (photos d'iPhone), TIFF et BMP, et les vidéos MP4, WebM, MOV et AVI. "
              "Avec un compte gratuit, aussi les sons MP3, M4A, AAC, OGG, Opus, WAV et FLAC, à écouter directement "
-             "depuis le lien. Seulement des sons dont vous avez les droits : pas de musique copiée.", []),
+             "depuis le lien. Seulement des sons dont vous avez les droits : pas de musique copiée. "
+             "Les comptes peuvent aussi envoyer des documents PDF (50 pages au plus) : la page de partage montre "
+             "la 1re page, avec les boutons Ouvrir et Télécharger. Chaque page est vérifiée par le filtre comme une "
+             "photo ; un PDF qui contient un script, une pièce jointe cachée ou une action automatique est refusé, "
+             "et le nom de l'auteur enregistré dans le PDF est retiré.", []),
             ("Quelle est la taille maximale d'une photo ou d'une vidéo ?",
              f"{guest['mb']} Mo sans compte, et {member['mb']} Mo avec un compte gratuit.", []),
             ("Combien de temps ma photo reste-t-elle en ligne ?",

@@ -34,7 +34,7 @@ def test_member_can_share_a_sound(make_app, mails):
     app = make_app(MODERATION_PENDING_IMAGES=True)
     c = member(app.test_client(), mails)
     home = c.get("/").get_data(as_text=True)
-    assert 'accept="image/*,video/*,audio/*"' in home and "Choisir des photos, vidéos ou sons" in home
+    assert 'accept="image/*,video/*,audio/*,application/pdf,.pdf"' in home and "Choisir des photos, vidéos, sons ou PDF" in home
     send(c, "memo.wav", wav_bytes())
     (file_id, meta), = records(app).items()
     assert meta["status"] == "active"                       # pas d'analyse d'image pour un son

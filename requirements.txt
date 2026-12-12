@@ -7,3 +7,5 @@ psutil
 requests
 nudenet==3.4.2
 cryptography
+pypdf>=4.0
+pypdfium2>=4.30

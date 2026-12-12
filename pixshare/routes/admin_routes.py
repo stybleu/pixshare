@@ -7,6 +7,7 @@ from flask import Blueprint, abort, current_app, flash, jsonify, make_response, 
 from pixshare.security.csrf import validate_csrf
 from pixshare.services.auth_service import admin_required, is_admin, process_admin_login
 from pixshare.services.file_service import (
+    medium_path,
     cleanup_expired,
     delete_all_thumbnails,
     delete_by_id,
@@ -1010,6 +1011,8 @@ def admin_review_preview(file_id):
     path = os.path.join(current_app.config["UPLOAD_FOLDER"], os.path.basename(str(meta.get("server_name") or "")))
     if not os.path.isfile(path):
         abort(404)
+    if request.args.get("m") == "1" and os.path.isfile(medium_path(file_id)):
+        path = medium_path(file_id)   # PDF : image de la 1re page
     response = send_file(path, conditional=True, max_age=0)
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"

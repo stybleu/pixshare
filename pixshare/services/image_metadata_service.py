@@ -545,4 +545,7 @@ def strip_uploaded_image(path) -> bool:
         pass  # hors contexte Flask : on nettoie quand même
     if os.path.splitext(os.fspath(path))[1].lower() in {".mp4", ".mov", ".m4v"}:
         return strip_video_metadata_file(path)
+    if os.path.splitext(os.fspath(path))[1].lower() == ".pdf":
+        from .pdf_service import strip_metadata   # auteur, logiciel, dates, anciennes versions cachées
+        return strip_metadata(os.fspath(path))
     return strip_image_metadata_file(path)

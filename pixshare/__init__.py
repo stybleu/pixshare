@@ -291,6 +291,12 @@ def create_app(config_overrides: dict | None = None) -> Flask:
             "form-action 'self'; "
             "frame-ancestors 'none';"
         )
+        if response.mimetype == "application/pdf":
+            # PDF affiché par le lecteur du navigateur : rien d'autre que le document lui-même n'est permis.
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; object-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; "
+                "frame-ancestors 'none'; form-action 'none'; base-uri 'none';"
+            )
         # Fonctions du téléphone que le site n'utilise jamais : coupées (même pour un script injecté).
         response.headers["Permissions-Policy"] = (
             "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), "

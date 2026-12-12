@@ -15,6 +15,7 @@
   "choose_file": "Choose a photo",
   "dropzone_title": "Choose photos or videos",
   "dropzone_title_member": "Choose photos, videos or sounds",
+  "dropzone_title_account": "Choose photos, videos, sounds or PDFs",
   "dropzone_subtitle": "or drop them here · up to 10 at once",
   "image_preview": "Image preview",
   "resize_before_upload": "Resize before upload",
