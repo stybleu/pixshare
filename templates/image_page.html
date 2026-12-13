@@ -101,6 +101,13 @@
     <div class="card-body">
       <h2 class="h6 mb-1">Partager et intégrer</h2>
       <p class="text-muted small mb-3">Codes prêts à coller. Ils ne marcheront plus quand l'image aura expiré{% if meta.get('remaining_time') %} (dans {{ meta.get('remaining_time') }}){% endif %}.</p>
+      {% from "_share_buttons.html" import share_buttons, share_script %}
+      <div class="mb-3">
+        {{ share_buttons(url_for('public.image_page', file_id=file_id, _external=True),
+                         file_url if not meta.get('password_hash') else "",
+                         "🔒 Protégé : donnez aussi le mot de passe." if meta.get('password_hash') else "") }}
+      </div>
+      {{ share_script() }}
       <div class="d-grid gap-2">
         {% for c in embed_codes %}
           <div>

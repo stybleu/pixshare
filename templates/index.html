@@ -608,6 +608,7 @@
           </div>
         {% endfor %}
         {% if guest_files and guest_files|length > 0 %}
+          {% from "_share_buttons.html" import share_buttons, share_script %}
           {% for f in guest_files %}
             {% set open_url = f.raw_url if f.previewable else f.download_url %}
             {% set is_pending = (f.status == 'pending') %}
@@ -788,6 +789,14 @@
                   </button>
                   <span class="small text-muted ms-1">à montrer en plein écran pour qu'on le scanne</span>
                 </div>
+                {% if f.public_url %}
+                <div class="col-12">
+                  {{ share_buttons(f.public_url,
+                                   f.raw_url if (f.is_image and not f.protected and not f.view_limit_enabled) else "",
+                                   "🔒 Protégé : donnez aussi le mot de passe." if f.protected
+                                   else ("⚠️ Vues limitées : chaque personne qui ouvre le lien utilise une vue." if f.view_limit_enabled else "")) }}
+                </div>
+                {% endif %}
               </div>
               {% if f.is_image and f.raw_url and not f.protected %}
               <details class="mt-2 forum-codes">
@@ -811,7 +820,7 @@
 
             </div>
           {% endfor %}
-          {% if guest_files %}{% include "_qr_fullscreen.html" %}{% endif %}
+          {% if guest_files %}{% include "_qr_fullscreen.html" %}{{ share_script() }}{% endif %}
         {% else %}
         <p class="text-muted mb-0">
           {{ _("no_file_yet") }}

@@ -113,6 +113,14 @@
 </div>
       </div>
 
+      {% from "_share_buttons.html" import share_buttons, share_script %}
+      {{ share_buttons(url_for('public.public_file', file_id=file_id, _external=True),
+                       file_url if (is_image and not (meta and (meta.password_hash or meta.view_limit_enabled))) else "",
+                       "🔒 Protégé : donnez aussi le mot de passe." if meta and meta.password_hash
+                       else ("⚠️ Vues limitées : chaque personne qui ouvre le lien utilise une vue." if meta and meta.view_limit_enabled else ""),
+                       center=true) }}
+      {{ share_script() }}
+
     {% endif %}
 
     <!-- 📊 Infos -->
