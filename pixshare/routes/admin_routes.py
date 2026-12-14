@@ -1278,34 +1278,77 @@ def admin_approved_clear():
 @admin_bp.route("/admin/nudenet/test", methods=["GET", "POST"], endpoint="admin_nudenet_test")
 @admin_required
 def admin_nudenet_test():
-    """Envoie une image au filtre pour voir ce qu'il détecte, sans la publier ni la garder."""
+    """Envoie une image au filtre pour voir ce qu'il détecte, sans la publier ni la garder.
+    Depuis une miniature (file_id) : teste ce fichier du site, sans rien changer à son statut."""
     from pixshare.services.nsfw_service import nudenet_installed, test_image
 
-    result, error, preview = None, "", ""
+    result, error, preview, tested = None, "", "", None
     if request.method == "POST":
         validate_csrf()
+        file_id = (request.form.get("file_id") or "").strip()
         upload = request.files.get("image")
-        data = upload.read(25 * 1024 * 1024 + 1) if upload and upload.filename else b""
-        if not data:
-            error = "Choisis une image."
-        elif len(data) > 25 * 1024 * 1024:
-            error = "Image trop lourde pour le test (25 Mo maximum)."
+        if file_id:
+            data, preview_data, tested, error = _file_for_test(file_id)
         else:
+            data = upload.read(25 * 1024 * 1024 + 1) if upload and upload.filename else b""
+            preview_data = data
+            if not data:
+                error = "Choisis une image."
+            elif len(data) > 25 * 1024 * 1024:
+                error = "Image trop lourde pour le test (25 Mo maximum)."
+        if data and not error:
             try:
                 result = test_image(data)
                 import base64
                 from io import BytesIO
                 from PIL import Image
-                with Image.open(BytesIO(data)) as im:
-                    im = im.convert("RGB")
-                    im.thumbnail((480, 480))
-                    buf = BytesIO()
-                    im.save(buf, "JPEG", quality=70)
-                preview = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+                try:
+                    with Image.open(BytesIO(preview_data)) as im:
+                        im = im.convert("RGB")
+                        im.thumbnail((480, 480))
+                        buf = BytesIO()
+                        im.save(buf, "JPEG", quality=70)
+                    preview = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+                except Exception:
+                    preview = ""
             except Exception as exc:
                 error = f"Analyse impossible : {exc}"
     return render_template("admin_nudenet_test.html", result=result, error=error, preview=preview,
-                           installed=nudenet_installed(), label=nsfw_class_label)
+                           installed=nudenet_installed(), label=nsfw_class_label, tested=tested)
+
+
+def _file_for_test(file_id: str):
+    """Fichier du site à tester : l'original si c'est une photo ou un PDF encore là, sinon sa miniature.
+    Renvoie (données à analyser, données de l'aperçu, infos affichées, erreur)."""
+    from pixshare.services.file_service import IMAGE_EXTENSIONS, PDF_EXTENSION, medium_path
+    meta = load_db().get(file_id)
+    if not isinstance(meta, dict):
+        return b"", b"", None, "Fichier introuvable."
+    name = os.path.basename(str(meta.get("server_name") or ""))
+    ext = os.path.splitext(name)[1].lower()
+    path = os.path.join(current_app.config["UPLOAD_FOLDER"], name)
+    thumb = get_thumbnail_abs_path(file_id)
+    tested = {"id": file_id, "name": meta.get("original_name") or name, "status": meta.get("status") or ""}
+    try:
+        if name and os.path.isfile(path) and (ext in IMAGE_EXTENSIONS or ext == PDF_EXTENSION):
+            if os.path.getsize(path) > 60 * 1024 * 1024:
+                return b"", b"", tested, "Fichier trop lourd pour le test."
+            with open(path, "rb") as handle:
+                data = handle.read()
+            tested["source"] = "le fichier d'origine"
+            preview_path = medium_path(file_id) if ext == PDF_EXTENSION else ""
+            if preview_path and os.path.isfile(preview_path):
+                with open(preview_path, "rb") as handle:
+                    return data, handle.read(), tested, ""
+            return data, (data if ext != PDF_EXTENSION else b""), tested, ""
+        if thumb and os.path.isfile(thumb):
+            with open(thumb, "rb") as handle:
+                data = handle.read()
+            tested["source"] = "la miniature (le fichier d'origine n'est plus là ou n'est pas une photo : résultat moins précis)"
+            return data, data, tested, ""
+    except OSError:
+        pass
+    return b"", b"", tested, "Ni le fichier ni sa miniature ne sont disponibles."
 
 
 @admin_bp.route("/admin/blocked-ips/auto", methods=["POST"], endpoint="admin_auto_block_settings")

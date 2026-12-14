@@ -309,7 +309,10 @@ def test_image(data: bytes) -> dict:
         raise RuntimeError("Une analyse est déjà en cours, réessaie dans un instant.")
     try:
         found: dict[str, float] = {}
-        views = extract_views(data, cfg["tiling"])
+        if data[:5] == b"%PDF-":   # document : toutes ses pages, comme à l'envoi
+            views = [frame for _page, frame in pdf_views(data, cfg["tiling"])]
+        else:
+            views = extract_views(data, cfg["tiling"])
         for frame in views:
             temp_path = ""
             try:
@@ -666,15 +669,18 @@ def run_late_checks(limit: int = 10) -> int:
         meta = db[file_id]
         path = late_check_path(file_id, str(meta.get("server_name") or ""))
         verdict, label, score = "", None, None
+        # Mêmes réglages qu'à l'envoi : ceux des membres pour un compte, ceux des invités sinon.
+        rules = values["member"] if meta.get("account_id") else values
         try:
             if os.path.isfile(path) and _get_detector() is not None:
                 with open(path, "rb") as handle:
-                    label, score = analyze_bytes(handle.read(), values["tiling"], values["classes"])
-                decision = decide(label, score, values["review_threshold"], values["block_threshold"])
+                    label, score = analyze_bytes(handle.read(), values["tiling"], rules["classes"])
+                decision = decide(label, score, rules["review_threshold"], rules["block_threshold"])
                 verdict = {"approve": "ok", "review": "review", "reject": "reject"}.get(decision, decision)
                 if verdict == "reject":
-                    from pixshare.services.image_ban_service import ban_file
-                    ban_file(path, "auto:non_respect_cgu", str(label or ""), file_id)
+                    from pixshare.services.image_ban_service import ban_file, ban_scope
+                    ban_file(path, "auto:non_respect_cgu", str(label or ""), file_id,
+                             ban_scope(meta, "auto:non_respect_cgu"))
         except Exception:
             _log.exception("Analyse après suppression impossible pour %s", file_id)
             verdict = "error"

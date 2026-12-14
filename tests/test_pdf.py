@@ -135,3 +135,15 @@ def test_member_can_replace_a_file_with_a_pdf(make_app, mails):
     meta = records(app)[file_id]
     assert meta["server_name"].endswith(".pdf") and meta["pdf_pages"] == 2 and meta["status"] == "active"
     assert "Ouvrir le PDF" in app.test_client().get(f"/file/{file_id}").get_data(as_text=True)
+
+
+def test_admin_can_test_a_pdf_with_the_filter(make_app, mails):
+    app = make_app(MODERATION_PENDING_IMAGES=True)
+    c = member(app.test_client(), mails)
+    send(c, "doc.pdf", pdf_bytes([GREEN, RED]))
+    (file_id, _meta), = records(app).items()
+    admin = login(app.test_client())
+    page = admin.post("/admin/nudenet/test", data={"csrf_token": csrf(admin, "/admin/thumbnails"),
+                                                   "file_id": file_id}).get_data(as_text=True)
+    assert "Fichier du site testé" in page and "doc.pdf" in page
+    assert "Supprimée" in page and "Mise de côté (douteuse)" in page   # invité : supprimée ; membre : à vérifier

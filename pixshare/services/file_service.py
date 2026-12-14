@@ -1045,7 +1045,7 @@ def _check_banned(dest: str, client_ip: str = ""):
     if not (is_image_extension(os.path.splitext(dest)[1].lower()) or dest.lower().endswith(PDF_EXTENSION)):
         return None
     from .image_ban_service import BannedImageError, check_file
-    result = check_file(dest)
+    result = check_file(dest, member=bool(_account_id()))   # membre : les refus « invités seulement » ne comptent pas
     if result and result[0] == "exact":
         try:
             os.remove(dest)
@@ -1457,8 +1457,8 @@ def delete_by_id(file_id: str, reason: str = "deleted") -> bool:
         _forget_approved(meta, path if server_name and os.path.isfile(path) else "")
     if server_name and os.path.isfile(path):
         try:  # image refusée : on garde son empreinte pour la refuser si elle revient
-            from .image_ban_service import ban_file
-            ban_file(path, reason, str(meta.get("moderation_label") or ""), file_id)
+            from .image_ban_service import ban_file, ban_scope
+            ban_file(path, reason, str(meta.get("moderation_label") or ""), file_id, ban_scope(meta, reason))
         except Exception:
             pass
     try:

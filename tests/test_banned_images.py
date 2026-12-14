@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw
 from conftest import csrf, login
 from pixshare.services import abuse_service, image_ban_service, json_services
 from test_nsfw_moderation import FakeDetector, fake_nudenet  # noqa: F401
+from test_accounts import mails  # noqa: F401
 
 VISITOR = {"REMOTE_ADDR": "203.0.113.50"}
 
@@ -106,3 +107,70 @@ def test_repeat_offenders_get_longer_blocks(make_app):
             hours.append(round((until - datetime.now(timezone.utc)).total_seconds() / 3600))
             json_services.save_blocked([])  # fin du blocage
     assert hours == [24, 168, 720]
+
+
+def _member_rules_allow_red(app):
+    """Réglages différents : chez les membres, seul le sexe masculin découvert compte (le « rouge » passe)."""
+    from pixshare.services import settings_service
+    with app.app_context():
+        s = settings_service.load_settings()
+        s.update(nsfw_auto_moderation=True, admin_absent_mode=False, nsfw_member_classes=["MALE_GENITALIA_EXPOSED"])
+        settings_service.save_settings(s)
+
+
+def test_guest_refusal_only_bans_the_image_for_guests(make_app, mails):
+    from test_accounts import member
+    app = make_app(MODERATION_PENDING_IMAGES=True)
+    _member_rules_allow_red(app)
+    data = png(explicit_png())
+    send(app.test_client(), data)                                   # invité : refusée par NudeNet
+    with app.app_context():
+        (entry,) = image_ban_service.list_banned()
+        assert entry["scope_label"] == "Invités seulement"
+
+    user = member(app.test_client(), mails)
+    send(user, data, "plage.png")                                   # membre : ses réglages à lui décident
+    meta = [m for m in records(app).values() if m["original_name"] == "plage.png"][0]
+    assert meta["status"] == "active"
+
+    other_guest = app.test_client()                                 # un autre invité : toujours refusée
+    before = len(records(app))
+    resp = send(other_guest, data)
+    assert "déjà été refusée" in other_guest.get(resp.headers["Location"]).get_data(as_text=True)
+    assert len(records(app)) == before
+
+
+def test_old_guest_bans_without_scope_are_read_as_guests_only(make_app, mails):
+    from test_accounts import member
+    app = make_app(MODERATION_PENDING_IMAGES=True)
+    _member_rules_allow_red(app)
+    data = png(explicit_png())
+    send(app.test_client(), data)
+    with app.app_context():                                         # interdiction enregistrée avant ce changement
+        stored = json_services.load_json(image_ban_service.BANNED_FILE, {})
+        for entry in stored["sha256"].values():
+            entry.pop("scope", None)
+        json_services.save_json(image_ban_service.BANNED_FILE, stored)
+    user = member(app.test_client(), mails)
+    send(user, data, "plage.png")
+    assert [m["status"] for m in records(app).values() if m["original_name"] == "plage.png"] == ["active"]
+
+
+def test_admin_refusal_and_member_refusal_ban_everyone(make_app, mails):
+    from test_accounts import member
+    app = make_app(MODERATION_PENDING_IMAGES=True)
+    _member_rules_allow_red(app)
+    data = png(explicit_png())
+    send(app.test_client(), data)                                   # invités seulement…
+    with app.app_context():
+        sha = image_ban_service.list_banned()[0]["sha256"]
+        path = app.config["UPLOAD_FOLDER"] + "/x.png"
+        open(path, "wb").write(data)
+        image_ban_service.ban_file(path, "non_respect_cgu", "", "x")  # … puis refusée par l'admin : tout le monde
+        image_ban_service.ban_file(path, "auto:non_respect_cgu", "", "y", image_ban_service.GUESTS)  # pas d'assouplissement
+        (entry,) = image_ban_service.list_banned()
+        assert entry["sha256"] == sha and entry["scope_label"] == "Tout le monde"
+    user = member(app.test_client(), mails)
+    resp = send(user, data, "plage.png")
+    assert not [m for m in records(app).values() if m["original_name"] == "plage.png"]
+    assert "déjà été refusée" in user.get(resp.headers["Location"]).get_data(as_text=True)

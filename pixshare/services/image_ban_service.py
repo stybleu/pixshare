@@ -1,6 +1,11 @@
 """Images interdites : une image refusée (NudeNet, ou l'admin pour non-respect des CGU / contenu
 illicite) est refusée pour toujours si quelqu'un la renvoie, sans repasser par NudeNet.
 
+Les invités et les membres n'ont pas les mêmes réglages du filtre (maillot de bain, sous-vêtements… tolérés
+pour les membres) : une image refusée par NudeNet chez un invité n'est interdite que pour les invités ; un membre
+qui l'envoie passe par le filtre avec ses propres réglages. Une image refusée par NudeNet chez un membre, ou
+par l'admin (décision humaine), est interdite pour tout le monde.
+
 On garde seulement deux empreintes, jamais l'image :
 - SHA-256 du fichier : même fichier au bit près -> refus immédiat ;
 - empreinte visuelle (dHash 64 bits) : même image redimensionnée, recompressée ou capturée
@@ -21,6 +26,8 @@ from pixshare.services.json_services import _json_lock, load_json, save_json
 _log = logging.getLogger(__name__)
 BANNED_FILE = "banned_images.json"
 BAN_REASONS = {"auto:non_respect_cgu", "non_respect_cgu", "contenu_illicite"}
+GUESTS, EVERYONE = "invites", "tous"   # à qui s'applique l'interdiction
+SCOPE_LABELS = {GUESTS: "Invités seulement", EVERYONE: "Tout le monde"}
 REASON_LABELS = {
     "auto:non_respect_cgu": "Supprimée par NudeNet",
     "non_respect_cgu": "Non-respect des CGU (admin)",
@@ -76,7 +83,34 @@ def _load() -> dict:
     return data
 
 
-def ban_file(path: str, reason: str, label: str = "", file_id: str = "") -> bool:
+def ban_scope(meta, reason: str) -> str:
+    """Refus automatique de NudeNet sur l'image d'un invité (réglages des invités) : invités seulement.
+    Refus de NudeNet chez un membre, ou décision de l'admin : tout le monde."""
+    if reason == "auto:non_respect_cgu" and not (isinstance(meta, dict) and meta.get("account_id")):
+        return GUESTS
+    return EVERYONE
+
+
+def _entry_scope(entry: dict) -> str:
+    """Portée d'une interdiction ; les anciennes (sans portée) sont retrouvées d'après le fichier refusé."""
+    scope = entry.get("scope")
+    if scope in (GUESTS, EVERYONE):
+        return scope
+    meta = {}
+    if entry.get("reason") == "auto:non_respect_cgu":
+        try:
+            from pixshare.services.json_services import load_db
+            meta = load_db().get(str(entry.get("file_id") or "")) or {}
+        except Exception:
+            meta = {}
+    return ban_scope(meta, str(entry.get("reason") or ""))
+
+
+def _applies(entry, member: bool) -> bool:
+    return isinstance(entry, dict) and (not member or _entry_scope(entry) == EVERYONE)
+
+
+def ban_file(path: str, reason: str, label: str = "", file_id: str = "", scope: str = EVERYONE) -> bool:
     """Ajoute l'image aux images interdites (à appeler avant d'effacer le fichier)."""
     if reason not in BAN_REASONS or not path or not os.path.isfile(path):
         return False
@@ -84,9 +118,13 @@ def ban_file(path: str, reason: str, label: str = "", file_id: str = "") -> bool
         sha = file_sha256(path)
         vis = visual_hash(path)
         entry = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "reason": reason,
-                 "label": (label or "")[:80], "file_id": file_id, "sha256": sha, "visual": vis or ""}
+                 "label": (label or "")[:80], "file_id": file_id, "sha256": sha, "visual": vis or "",
+                 "scope": EVERYONE if scope != GUESTS else GUESTS}
         with _json_lock:
             data = _load()
+            old = data["sha256"].get(sha)
+            if entry["scope"] == GUESTS and isinstance(old, dict) and _entry_scope(old) == EVERYONE:
+                return True                     # déjà interdite pour tout le monde : on ne l'assouplit pas
             data["sha256"][sha] = entry
             if vis:
                 data["visual"][vis] = sha
@@ -108,7 +146,8 @@ def ban_record(meta: dict, file_id: str, thumb_path: str = "", reason: str = "no
     key = sha or f"visuel-{vis}"
     entry = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "reason": reason,
              "label": str(meta.get("moderation_label") or "")[:80], "file_id": file_id, "sha256": key,
-             "visual": vis or "", "source": "miniature" if not sha else "empreinte gardée"}
+             "visual": vis or "", "source": "miniature" if not sha else "empreinte gardée",
+             "scope": ban_scope(meta, reason)}
     with _json_lock:
         data = _load()
         data["sha256"][key] = entry
@@ -133,14 +172,15 @@ def banned_ids() -> set[str]:
     return {str(e.get("file_id")) for e in _load()["sha256"].values() if isinstance(e, dict) and e.get("file_id")}
 
 
-def check_file(path: str) -> tuple[str, dict] | None:
-    """("exact", infos) si le fichier est déjà interdit, ("similar", infos) si l'image y ressemble fortement."""
+def check_file(path: str, member: bool = False) -> tuple[str, dict] | None:
+    """("exact", infos) si le fichier est déjà interdit, ("similar", infos) si l'image y ressemble fortement.
+    member=True : les images interdites aux seuls invités ne comptent pas (le filtre des membres décidera)."""
     try:
         data = _load()
         if not data["sha256"]:
             return None
         sha = file_sha256(path)
-        if sha in data["sha256"]:
+        if sha in data["sha256"] and _applies(data["sha256"][sha], member):
             return "exact", data["sha256"][sha]
         threshold = similarity_threshold()
         vis = visual_hash(path) if threshold else None
@@ -148,6 +188,8 @@ def check_file(path: str) -> tuple[str, dict] | None:
             value = int(vis, 16)
             best = None
             for other, banned_sha in data["visual"].items():
+                if member and not _applies(data["sha256"].get(banned_sha), member):
+                    continue
                 distance = bin(value ^ int(other, 16)).count("1")
                 if distance <= threshold and (best is None or distance < best[0]):
                     best = (distance, banned_sha)
@@ -165,6 +207,7 @@ def list_banned() -> list[dict]:
     items.sort(key=lambda e: e.get("at", ""), reverse=True)
     for e in items:
         e["reason_label"] = REASON_LABELS.get(e.get("reason"), e.get("reason"))
+        e["scope_label"] = SCOPE_LABELS[_entry_scope(e)]
     return items
 
 

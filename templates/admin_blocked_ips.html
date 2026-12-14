@@ -218,16 +218,19 @@
       Images supprimées par NudeNet ou par toi (non-respect des CGU, contenu illicite). Si quelqu'un renvoie la même image,
       elle est refusée tout de suite, sans passer par NudeNet. Une version retouchée (redimensionnée, recompressée, capture d'écran)
       est mise « à vérifier ». Seule l'empreinte est gardée, jamais l'image.
+      Une image refusée par NudeNet chez un invité n'est interdite qu'aux invités : un compte qui l'envoie passe par le filtre
+      avec les réglages des membres. Tes propres refus valent pour tout le monde.
     </div>
     {% if banned_images %}
       <div class="table-responsive">
         <table class="table table-sm align-middle mb-0">
-          <thead><tr><th>Date</th><th>Motif</th><th>Détection</th><th>Empreinte</th><th></th></tr></thead>
+          <thead><tr><th>Date</th><th>Motif</th><th>Pour qui</th><th>Détection</th><th>Empreinte</th><th></th></tr></thead>
           <tbody>
           {% for b in banned_images[:100] %}
             <tr>
               <td class="small text-nowrap">{{ (b.at or "")[:16]|replace("T", " ") }}</td>
               <td class="small">{{ b.reason_label }}</td>
+              <td class="small">{{ b.scope_label }}</td>
               <td class="small">{{ nsfw_label(b.label) if b.label else "—" }}</td>
               <td class="small"><code>{{ (b.sha256 or "")[:12] }}</code></td>
               <td>

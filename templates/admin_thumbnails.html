@@ -98,7 +98,7 @@
       <div class="col-12"><h3 class="h6 mb-0 mt-2 admin-group-title">{{ admin_groups[f.admin_group] }}
         <span class="text-muted fw-normal small">· {{ (thumbnails|selectattr("admin_group", "equalto", f.admin_group)|list|length) }} · plus récents d'abord</span></h3></div>
       {% endif %}
-    <div class="col-12 col-md-6 col-xl-4">
+    <div class="col-12 col-md-6 col-xl-4" id="f-{{ f.id }}">
       <div class="thumb-card shadow-sm">
         <a href="{{ f.thumb_url }}" target="_blank" rel="noopener" class="thumb-link">
           <img src="{{ f.thumb_url }}" alt="Miniature de {{ f.original }}" class="thumb-preview" loading="lazy">
@@ -191,6 +191,12 @@
 
           <div class="d-flex flex-wrap gap-2 mt-3">
             <a class="btn btn-outline-secondary btn-sm" href="{{ f.thumb_url }}" target="_blank" rel="noopener">Ouvrir miniature</a>
+
+            <form method="post" action="{{ url_for('admin.admin_nudenet_test') }}" class="m-0">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="file_id" value="{{ f.id }}">
+              <button class="btn btn-outline-dark btn-sm" type="submit" title="Voir ce que le filtre déciderait, sans rien changer">🧪 Tester le filtre</button>
+            </form>
 
             {% if f.id in banned %}
               <span class="badge text-bg-dark align-self-center">🚫 Image interdite</span>

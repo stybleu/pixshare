@@ -26,6 +26,13 @@
   </div>
 </form>
 
+{% if tested %}
+<div class="alert alert-info d-flex flex-wrap gap-2 justify-content-between align-items-center">
+  <div>🧪 Fichier du site testé : <strong>{{ tested.name }}</strong>{% if tested.source %} — analysé sur {{ tested.source }}{% endif %}.
+    <div class="small">Rien n'est changé : le fichier garde son statut actuel.</div></div>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('admin.admin_thumbnails') }}#f-{{ tested.id }}">← Retour aux miniatures</a>
+</div>
+{% endif %}
 {% if error %}<div class="alert alert-warning">{{ error }}</div>{% endif %}
 
 {% if result %}
