@@ -106,7 +106,8 @@ def _minimal_exif(orientation: int) -> bytes:
 
 # ------------------------------------------------------------------ JPEG
 
-def _strip_jpeg(data: bytes) -> bytes:
+def _jpeg_segments(data: bytes):
+    """Découpe un JPEG en segments [(marqueur, octets)] ; renvoie aussi l'orientation EXIF."""
     n = len(data)
     if n < 4 or data[:2] != b"\xff\xd8":
         raise _Unsupported("jpeg")
@@ -168,7 +169,100 @@ def _strip_jpeg(data: bytes) -> bytes:
 
     if not ended:
         raise _Unsupported("jpeg: pas de marqueur de fin")
+    return segments, orientation
 
+
+_XMP_HEADERS = (b"http://ns.adobe.com/xap/1.0/", b"http://ns.adobe.com/xmp/extension/")
+GPS_IFD = 0x8825
+
+
+def exif_without_gps(payload: bytes) -> bytes | None:
+    """Bloc EXIF (« Exif\\0\\0… ») sans la position GPS ; None s'il est illisible (on le retire alors en entier)."""
+    try:
+        exif = Image.Exif()
+        exif.load(payload)
+        if GPS_IFD not in exif:
+            return payload
+        del exif[GPS_IFD]
+        body = exif.tobytes()
+        return body if len(body) < 65000 else None
+    except Exception:
+        return None
+
+
+def _jpeg_without_gps(data: bytes) -> bytes:
+    """Garde l'appareil, la date, les réglages… et retire seulement la position (EXIF GPS et XMP,
+    qui peut aussi la contenir). Les pixels ne sont pas touchés."""
+    segments, _orientation = _jpeg_segments(data)
+    out = [b"\xff\xd8"]
+    for marker, raw in segments:
+        payload = raw[4:]
+        if marker == 0xE1 and payload[:6] == b"Exif\x00\x00":
+            cleaned = exif_without_gps(payload)
+            if cleaned is None:
+                continue
+            raw = b"\xff\xe1" + struct.pack(">H", len(cleaned) + 2) + cleaned
+        elif marker == 0xE1 and payload.startswith(_XMP_HEADERS):
+            continue
+        out.append(raw)
+    return b"".join(out)
+
+
+def _has_position(path: str) -> bool:
+    """La photo contient-elle une position (EXIF GPS ou XMP qui en parle) ?"""
+    try:
+        with Image.open(path) as im:
+            exif = im.getexif()
+            if exif.get_ifd(GPS_IFD) or GPS_IFD in exif:
+                return True
+            xmp = im.info.get("xmp") or im.info.get("XML:com.adobe.xmp") or b""
+            if isinstance(xmp, str):
+                xmp = xmp.encode("utf-8", "ignore")
+            return b"GPS" in xmp
+    except Exception:
+        return False
+
+
+def remove_position_file(path) -> bool:
+    """Retire seulement la position GPS d'une photo, en gardant le reste de ses informations.
+    JPEG : sans toucher aux pixels. Autres formats : réenregistrée sans la position, seulement s'il y en a une.
+    Ne lève jamais d'exception ; si la position ne peut pas être retirée proprement, tout est retiré."""
+    path = os.fspath(path)
+    tmp_path = path + ".gps-tmp"
+    try:
+        with open(path, "rb") as f:
+            original = f.read()
+        if original[:3] == b"\xff\xd8\xff":
+            cleaned = _jpeg_without_gps(original)
+        elif not _has_position(path):
+            return False
+        else:
+            from .image_quality_service import transform_image_bytes
+            ext = os.path.splitext(path)[1].lower()
+            cleaned = transform_image_bytes(original, ext, metadata="sans_gps", force=True)
+            if cleaned is original or cleaned == original:
+                return strip_image_metadata_file(path)
+        if cleaned == original:
+            return False
+        if not cleaned or not _same_picture(original, cleaned, turned=True):
+            return strip_image_metadata_file(path)
+        with open(tmp_path, "wb") as f:
+            f.write(cleaned)
+        os.replace(tmp_path, path)
+        return True
+    except Exception:
+        _log.exception("Retrait de la position impossible : tout est retiré.")
+        return strip_image_metadata_file(path)
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+
+
+def _strip_jpeg(data: bytes) -> bytes:
+    segments, orientation = _jpeg_segments(data)
     out = [b"\xff\xd8"]
     exif_done = orientation is None
 
@@ -476,11 +570,12 @@ def strip_image_metadata_bytes(data: bytes) -> bytes:
     raise _Unsupported("format")
 
 
-def _same_picture(before: bytes, after: bytes) -> bool:
-    """Contrôle léger : même format et mêmes dimensions (lecture de l'en-tête seulement)."""
+def _same_picture(before: bytes, after: bytes, turned: bool = False) -> bool:
+    """Contrôle léger : même format et mêmes dimensions (lecture de l'en-tête seulement).
+    turned=True : la photo a pu être remise dans le bon sens (largeur et hauteur échangées)."""
     try:
         with Image.open(io.BytesIO(before)) as a, Image.open(io.BytesIO(after)) as b:
-            return a.format == b.format and a.size == b.size
+            return a.format == b.format and (a.size == b.size or (turned and a.size == b.size[::-1]))
     except Exception:
         return False
 
@@ -534,8 +629,13 @@ def strip_image_metadata_file(path) -> bool:
                 pass
 
 
-def strip_uploaded_image(path) -> bool:
-    """Nettoie une image qui vient d'être enregistrée, si l'option est active (par défaut : oui)."""
+METADATA_MODES = ("retirer", "sans_gps", "garder")
+
+
+def strip_uploaded_image(path, metadata: str = "retirer") -> bool:
+    """Nettoie une image qui vient d'être enregistrée, si l'option est active (par défaut : oui).
+    Photo d'un membre dont le profil d'envoi le demande : metadata="sans_gps" (tout sauf la position)
+    ou "garder" (rien n'est retiré). Les vidéos et les PDF sont toujours nettoyés."""
     try:
         from flask import current_app
 
@@ -548,4 +648,8 @@ def strip_uploaded_image(path) -> bool:
     if os.path.splitext(os.fspath(path))[1].lower() == ".pdf":
         from .pdf_service import strip_metadata   # auteur, logiciel, dates, anciennes versions cachées
         return strip_metadata(os.fspath(path))
+    if metadata == "garder":
+        return False
+    if metadata == "sans_gps":
+        return remove_position_file(path)
     return strip_image_metadata_file(path)

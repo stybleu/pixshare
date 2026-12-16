@@ -433,6 +433,58 @@ def device_remove():
     return redirect(url_for("account.page") + "#appareils")
 
 
+@account_bp.route("/compte/profils", methods=["GET", "POST"], endpoint="upload_profiles")
+def upload_profiles():
+    """Profils d'envoi : réglages appliqués à chaque photo (taille, amélioration, filtre, informations,
+    format, durée, vues)."""
+    from pixshare.services import photo_filter_service as pfs
+    from pixshare.services import upload_profile_service as ups
+    from pixshare.services.settings_service import get_lifetime_choices
+
+    rec = accounts.current_account()
+    if not rec:
+        return redirect(url_for("account.login", next="/compte/profils"))
+    if request.method == "POST":
+        validate_csrf()
+        ok, message = ups.save(rec["id"], request.form)
+        flash(message, "success" if ok else "danger")
+        return redirect(url_for("account.upload_profiles"))
+    items = ups.profiles(rec)
+    editing = ups.get(rec, request.args.get("modifier") or "")
+    blank = ups.clean({"name": ""}) if len(items) < ups.MAX_PROFILES else None
+    if blank:
+        blank["name"] = ""
+    return render_template(
+        "account_upload_profiles.html", items=[dict(p, summary=ups.summary(p)) for p in items],
+        default=ups.default_id(rec), editing=editing, form=editing or blank, ups=ups,
+        filters=pfs.FILTERS, lifetimes=get_lifetime_choices(), title="Profils d'envoi")
+
+
+@account_bp.route("/compte/profils/<profile_id>/supprimer", methods=["POST"], endpoint="upload_profile_delete")
+def upload_profile_delete(profile_id):
+    from pixshare.services import upload_profile_service as ups
+    validate_csrf()
+    rec = accounts.current_account()
+    if not rec:
+        return redirect(url_for("account.login"))
+    if ups.delete(rec["id"], profile_id):
+        flash("Profil supprimé.", "success")
+    return redirect(url_for("account.upload_profiles"))
+
+
+@account_bp.route("/compte/profils/defaut", methods=["POST"], endpoint="upload_profile_default")
+def upload_profile_default():
+    from pixshare.services import upload_profile_service as ups
+    validate_csrf()
+    rec = accounts.current_account()
+    if not rec:
+        return redirect(url_for("account.login"))
+    profile_id = (request.form.get("profile_id") or "").strip()
+    if ups.set_default(rec["id"], profile_id):
+        flash("Profil par défaut changé." if profile_id else "Plus de profil par défaut.", "success")
+    return redirect(url_for("account.upload_profiles"))
+
+
 @account_bp.route("/compte/extension/cle", methods=["POST"], endpoint="extension_key")
 def extension_key():
     """Crée (ou remplace) la clé de l'extension et l'affiche une seule fois, sans passer par un cookie."""

@@ -109,13 +109,28 @@ def crop_box_pixels(crop, width: int, height: int):
     return left, top, right, bottom
 
 
-def transform_image_bytes(file_bytes: bytes, ext: str, transform=None, crop=None) -> bytes:
+OUTPUT_FORMATS = {"jpeg": ".jpg", "webp": ".webp"}   # conversion choisie dans un profil d'envoi
+
+
+def output_extension(ext: str, out_format: str = "") -> str:
+    """Extension finale : celle du format choisi (JPEG, WebP), sinon celle d'après amélioration."""
+    return OUTPUT_FORMATS.get(out_format or "") or get_output_extension(ext)
+
+
+def transform_image_bytes(file_bytes: bytes, ext: str, transform=None, crop=None, max_side: int = 0,
+                          out_format: str = "", quality: int | None = None, metadata: str = "retirer",
+                          force: bool = False) -> bytes:
     """Ouvre la photo (remise dans le bon sens), applique ``transform(rgb) -> rgb`` et la réenregistre
     dans le même format. Image animée, illisible ou format non géré : renvoie l'original tel quel.
-    Si la transformation change la taille (document redressé), la transparence est abandonnée."""
+    Si la transformation change la taille (document redressé), la transparence est abandonnée.
+
+    Profils d'envoi : ``max_side`` réduit la photo (côté le plus long), ``out_format`` la convertit en JPEG
+    ou WebP avec la ``quality`` choisie, ``metadata`` garde ses informations (« garder ») ou toutes sauf
+    la position (« sans_gps »). Si rien ne change, l'original est renvoyé tel quel (pas de recompression)."""
     ext = (ext or "").lower()
     if not can_enhance_extension(ext):
         return file_bytes
+    target = OUTPUT_FORMATS.get(out_format or "")
 
     try:
         with Image.open(io.BytesIO(file_bytes)) as src:
@@ -123,13 +138,32 @@ def transform_image_bytes(file_bytes: bytes, ext: str, transform=None, crop=None
                 return file_bytes  # on ne casse pas les animations
 
             icc = src.info.get("icc_profile")
+            xmp = src.info.get("xmp") if metadata == "garder" else None
             # Remet la photo dans le bon sens (téléphones) avant de la réenregistrer.
             img = ImageOps.exif_transpose(src)
             if img is None:
                 img = src.copy()
+            exif_bytes = None
+            if metadata in ("garder", "sans_gps"):
+                try:
+                    exif = img.getexif()          # (orientation déjà appliquée : retirée de l'EXIF)
+                    if metadata == "sans_gps" and 0x8825 in exif:
+                        del exif[0x8825]
+                    exif_bytes = exif.tobytes() if len(exif) else None
+                except Exception:
+                    exif_bytes = None
             if crop:
                 # Recadrage choisi au doigt : fait ici, sur la photo d'origine (qualité et transparence gardées).
                 img = img.crop(crop_box_pixels(crop, img.width, img.height))
+            resized = False
+            if max_side and max(img.size) > int(max_side):
+                img = img.copy()
+                img.thumbnail((int(max_side), int(max_side)), Image.LANCZOS)
+                resized = True
+            same_format = not target or target == get_output_extension(ext) or (
+                target == ".jpg" and ext in {".jpg", ".jpeg"})
+            if transform is None and not crop and not resized and same_format and not force:
+                return file_bytes             # rien à changer : pas de recompression
 
             has_alpha = img.mode in ("RGBA", "LA", "PA") or (
                 img.mode == "P" and "transparency" in img.info
@@ -157,25 +191,30 @@ def transform_image_bytes(file_bytes: bytes, ext: str, transform=None, crop=None
             out_img = rgb
 
             extra = {"icc_profile": icc} if icc else {}
+            if exif_bytes:
+                extra["exif"] = exif_bytes
+            lossy = {"xmp": xmp} if xmp else {}
             output = io.BytesIO()
+            kind = {".jpg": ".jpg", ".webp": ".webp"}.get(target or "", ext)
+            q = max(40, min(100, int(quality))) if (quality and target) else 92
 
-            if ext in {".jpg", ".jpeg", ".heic", ".heif"}:
+            if kind in {".jpg", ".jpeg", ".heic", ".heif"}:
                 if out_img.mode != "RGB":
                     background = Image.new("RGB", out_img.size, (255, 255, 255))
                     background.paste(out_img, mask=out_img.getchannel("A"))
                     out_img = background
-                out_img.save(output, format="JPEG", quality=92, optimize=True, progressive=True, **extra)
+                out_img.save(output, format="JPEG", quality=q, optimize=True, progressive=True, **extra, **lossy)
 
-            elif ext == ".png":
+            elif kind == ".png":
                 out_img.save(output, format="PNG", optimize=True, compress_level=6, **extra)
 
-            elif ext == ".webp":
-                out_img.save(output, format="WEBP", quality=92, method=4, **extra)
+            elif kind == ".webp":
+                out_img.save(output, format="WEBP", quality=q, method=4, **extra, **lossy)
 
-            elif ext in {".tif", ".tiff"}:
-                out_img.save(output, format="TIFF", compression="tiff_deflate", **extra)
+            elif kind in {".tif", ".tiff"}:
+                out_img.save(output, format="TIFF", compression="tiff_deflate", **({"icc_profile": icc} if icc else {}))
 
-            elif ext == ".avif":
+            elif kind == ".avif":
                 out_img.save(output, format="AVIF", quality=85, **extra)
 
             else:

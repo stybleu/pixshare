@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block sr_h1 %}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+
+{% block content %}
+<div class="container py-4" style="max-width: 760px;">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h1 class="h4 mb-0">🎛️ Profils d'envoi</h1>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('account.page') }}">← Mon compte</a>
+  </div>
+  <p class="text-muted small">
+    Un profil applique vos réglages à chaque photo envoyée. Choisissez-le sur la page d'envoi ; celui « par défaut »
+    est déjà sélectionné. Ce que vous choisissez au moment d'envoyer (filtre d'une photo, amélioration, recadrage)
+    passe avant le profil. Les vidéos, les sons et les PDF ne sont pas modifiés.
+  </p>
+
+  {% if items %}
+  <div class="list-group shadow-sm mb-3">
+    {% for p in items %}
+    <div class="list-group-item">
+      <div class="d-flex flex-wrap justify-content-between gap-2">
+        <div>
+          <strong>{{ p.name }}</strong>
+          {% if p.id == default %}<span class="badge text-bg-primary ms-1">par défaut</span>{% endif %}
+          <div class="small text-muted">{{ p.summary }}</div>
+        </div>
+        <div class="d-flex flex-wrap gap-1 align-items-start">
+          <a class="btn btn-outline-primary btn-sm" href="{{ url_for('account.upload_profiles', modifier=p.id) }}#profil-form">Modifier</a>
+          <form method="post" action="{{ url_for('account.upload_profile_default') }}" class="m-0">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="profile_id" value="{{ '' if p.id == default else p.id }}">
+            <button class="btn btn-outline-secondary btn-sm" type="submit">{{ 'Ne plus mettre par défaut' if p.id == default else 'Par défaut' }}</button>
+          </form>
+          <form method="post" action="{{ url_for('account.upload_profile_delete', profile_id=p.id) }}" class="m-0"
+                onsubmit="return confirm('Supprimer le profil « {{ p.name|e }} » ?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-outline-danger btn-sm" type="submit">Supprimer</button>
+          </form>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if form %}
+  <form method="post" class="card shadow-sm" id="profil-form">
+    <div class="card-body">
+      <h2 class="h6 mb-3">{{ "Modifier « " ~ form.name ~ " »" if editing else "Nouveau profil" }}</h2>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="id" value="{{ form.id if editing else '' }}">
+
+      <div class="mb-3">
+        <label class="form-label" for="pName">Nom du profil</label>
+        <input id="pName" class="form-control" name="name" maxlength="{{ ups.NAME_MAX }}" required
+               value="{{ form.name }}" placeholder="Ex. Vacances, Documents, Réseaux sociaux">
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-sm-6">
+          <label class="form-label" for="pSide">Taille maximale</label>
+          <select id="pSide" class="form-select" name="max_side">
+            {% for side in ups.SIDES %}
+            <option value="{{ side }}" {% if form.max_side == side %}selected{% endif %}>{{ side ~ " px (côté le plus long)" if side else "Ne pas réduire" }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">Une photo plus petite n'est jamais agrandie.</div>
+        </div>
+        <div class="col-12 col-sm-6">
+          <label class="form-label" for="pEnhance">Amélioration</label>
+          <select id="pEnhance" class="form-select" name="enhance">
+            {% for value, label in ups.ENHANCE.items() %}
+            <option value="{{ value }}" {% if form.enhance == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">Lumière, couleurs et netteté.</div>
+        </div>
+        <div class="col-12 col-sm-6">
+          <label class="form-label" for="pFilter">Filtre</label>
+          <select id="pFilter" class="form-select" name="filter">
+            <option value="">Aucun</option>
+            {% for key, spec in filters.items() %}
+            <option value="{{ key }}" {% if form.filter == key %}selected{% endif %}>{{ spec.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12 col-sm-6">
+          <label class="form-label" for="pFilterStrength">Intensité du filtre : <strong id="pFilterStrengthValue">{{ form.filter_strength }}</strong> %</label>
+          <input id="pFilterStrength" type="range" class="form-range" name="filter_strength" min="5" max="100" step="5"
+                 value="{{ form.filter_strength }}">
+        </div>
+        <div class="col-12 col-sm-6">
+          <label class="form-label" for="pFormat">Format</label>
+          <select id="pFormat" class="form-select" name="format">
+            {% for value, label in ups.FORMATS.items() %}
+            <option value="{{ value }}" {% if form.format == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">WebP : plus léger, lu par tous les navigateurs récents.</div>
+        </div>
+        <div class="col-12 col-sm-6">
+          <label class="form-label" for="pQuality">Qualité (JPEG, WebP) : <strong id="pQualityValue">{{ form.quality }}</strong> %</label>
+          <input id="pQuality" type="range" class="form-range" name="quality" min="40" max="100" step="5" value="{{ form.quality }}">
+          <div class="form-text">Plus bas = fichier plus léger. 80 à 85 % : peu de différence à l'œil.</div>
+        </div>
+      </div>
+
+      <fieldset class="mb-3">
+        <legend class="form-label fs-6">Informations de la photo (appareil, date, position GPS…)</legend>
+        {% for value, label in ups.METADATA.items() %}
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="metadata" id="pMeta{{ loop.index }}" value="{{ value }}"
+                 {% if form.metadata == value %}checked{% endif %}>
+          <label class="form-check-label" for="pMeta{{ loop.index }}">{{ label }}</label>
+        </div>
+        {% endfor %}
+        <div class="form-text">
+          Gardées, ces informations restent dans le fichier : toute personne qui a le lien peut les lire.
+          Avec la position GPS, elle peut voir où la photo a été prise.
+        </div>
+      </fieldset>
+
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-sm-6">
+          <label class="form-label" for="pLife">Durée de conservation</label>
+          <select id="pLife" class="form-select" name="lifetime">
+            <option value="0">Celle de la page d'envoi</option>
+            {% for minutes, key in lifetimes %}
+            <option value="{{ minutes }}" {% if form.lifetime == minutes %}selected{% endif %}>{{ _(key) }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12 col-sm-6">
+          <label class="form-label" for="pViews">Nombre de vues maximum</label>
+          <input id="pViews" type="number" class="form-control" name="max_views" min="0" max="100" step="1"
+                 value="{{ form.max_views }}">
+          <div class="form-text">0 = pas de limite.</div>
+        </div>
+      </div>
+
+      <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" name="make_default" value="1" id="pDefault"
+               {% if (editing and editing.id == default) or not items %}checked{% endif %}>
+        <label class="form-check-label" for="pDefault">Profil par défaut (déjà choisi sur la page d'envoi)</label>
+      </div>
+
+      <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-primary" type="submit">Enregistrer</button>
+        {% if editing %}<a class="btn btn-outline-secondary" href="{{ url_for('account.upload_profiles') }}">Annuler</a>{% endif %}
+      </div>
+    </div>
+  </form>
+  {% else %}
+  <div class="alert alert-info">{{ ups.MAX_PROFILES }} profils au plus : modifiez ou supprimez-en un pour en créer un autre.</div>
+  {% endif %}
+</div>
+
+<script>
+  for (const [inputId, outId] of [["pFilterStrength", "pFilterStrengthValue"], ["pQuality", "pQualityValue"]]) {
+    const input = document.getElementById(inputId), out = document.getElementById(outId);
+    if (input && out) input.addEventListener("input", () => { out.textContent = input.value; });
+  }
+</script>
+{% endblock %}

@@ -255,6 +255,16 @@ AUDIO_FOR_MEMBERS = "Les sons (MP3, OGG, WAV…) sont réservés aux comptes gra
 PDF_FOR_MEMBERS = "Les documents PDF sont réservés aux comptes gratuits : créez-en un en une minute pour les envoyer."
 
 
+def _upload_profile_context() -> dict:
+    """Profils d'envoi du compte connecté, pour le choix sur la page d'envoi."""
+    from pixshare.services import upload_profile_service as ups
+    rec = current_account()
+    if not rec:
+        return {"upload_profiles": None, "default_upload_profile": ""}
+    return {"upload_profiles": [dict(p, summary=ups.summary(p)) for p in ups.profiles(rec)],
+            "default_upload_profile": ups.default_id(rec)}
+
+
 def _members_only_message(safe_name: str) -> str:
     """Format réservé aux comptes (son, PDF) : on explique au lieu de dire « format non accepté »."""
     if is_audio_filename(safe_name):
@@ -529,6 +539,7 @@ def index():
         accounts_open=accounts_enabled(),
         guest_pass=(not current_account() and not is_admin() and guest_pass.offered()),
         pdf_ok=pdf_allowed(),
+        **_upload_profile_context(),
         guest_pass_per_hour=guest_pass.per_hour(),
         guest_usage=(guest_pass.usage(ip, guest_token) if not current_account() and not is_admin()
                      and guest_pass.offered() else None),

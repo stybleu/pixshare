@@ -294,6 +294,57 @@
               {% endif %}
             </div>
 
+            {% if account and upload_profiles is not none %}
+            <!-- 🎛️ Profil d'envoi : réglages tout prêts pour chaque photo -->
+            <div class="border rounded p-2 mb-2" id="uploadProfileBox">
+              {% if upload_profiles %}
+              <label class="form-label small fw-semibold mb-1" for="uploadProfile">🎛️ Profil d'envoi</label>
+              <div class="d-flex gap-2">
+                <select id="uploadProfile" name="upload_profile" class="form-select form-select-sm flex-grow-1" style="min-width:0">
+                  <option value="" data-summary="Aucun réglage automatique : les photos sont envoyées telles quelles (informations retirées).">Aucun</option>
+                  {% for p in upload_profiles %}
+                  <option value="{{ p.id }}" data-summary="{{ p.summary }}" data-life="{{ p.lifetime }}"
+                          data-views="{{ p.max_views }}" data-enhance="{{ p.enhance }}"
+                          {% if p.id == default_upload_profile %}selected{% endif %}>{{ p.name }}</option>
+                  {% endfor %}
+                </select>
+                <a class="btn btn-sm btn-outline-secondary text-nowrap flex-shrink-0" href="{{ url_for('account.upload_profiles') }}">Gérer</a>
+              </div>
+              <div class="form-text" id="uploadProfileSummary"></div>
+              <script>
+              (() => {
+                const select = document.getElementById("uploadProfile");
+                const out = document.getElementById("uploadProfileSummary");
+                if (!select) return;
+                const fire = (el, type) => el && el.dispatchEvent(new Event(type, { bubbles: true }));
+                const apply = (prefill) => {
+                  const opt = select.options[select.selectedIndex];
+                  if (out) out.textContent = opt ? (opt.dataset.summary || "") : "";
+                  if (!prefill || !opt || !opt.value) return;
+                  // Durée, vues et amélioration du profil : préremplies, toujours modifiables ici.
+                  const life = document.getElementById("lifetimeSelect");
+                  if (life && opt.dataset.life !== "0" && [...life.options].some(o => o.value === opt.dataset.life)) {
+                    life.value = opt.dataset.life; fire(life, "change");
+                  }
+                  const views = parseInt(opt.dataset.views || "0", 10);
+                  const limit = document.getElementById("viewLimitEnabled"), max = document.getElementById("maxViewsInput");
+                  if (limit) { limit.checked = views > 0; if (max && views > 0) max.value = views; fire(limit, "change"); }
+                  const enhance = parseInt(opt.dataset.enhance || "0", 10);
+                  const chk = document.getElementById("enhanceQuality"), range = document.getElementById("enhanceStrength");
+                  if (chk) { chk.checked = enhance > 0; if (range && enhance > 0) range.value = enhance; fire(chk, "change"); }
+                };
+                select.addEventListener("change", () => apply(true));
+                window.addEventListener("DOMContentLoaded", () => apply(true));
+                apply(false);
+              })();
+              </script>
+              {% else %}
+              <div class="small">🎛️ <a href="{{ url_for('account.upload_profiles') }}">Créez un profil d'envoi</a> :
+                taille, amélioration, filtre, format, informations de la photo (GPS…) appliqués à chaque photo.</div>
+              {% endif %}
+            </div>
+            {% endif %}
+
             <div id="resizeBox" class="resize-box">
               <div class="row g-2">
                 <div class="col-12">

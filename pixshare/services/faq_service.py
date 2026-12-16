@@ -44,6 +44,12 @@ def faq() -> list[dict]:
              "Non : vos images ne sont pas recompressées. Seules les informations cachées (position GPS, modèle "
              "d'appareil, date) sont retirées pour protéger votre vie privée. Vous pouvez aussi redimensionner "
              "une image avant l'envoi, si vous le souhaitez.", []),
+            ("Qu'est-ce qu'un profil d'envoi ?",
+             "Avec un compte, dans « Mon compte » → « Profils d'envoi », vous préparez des réglages appliqués à "
+             "chaque photo envoyée : taille maximale, amélioration, filtre, format (JPEG ou WebP) et qualité, durée "
+             "de conservation, nombre de vues, et les informations de la photo : tout retirer (par défaut), garder "
+             "tout sauf la position GPS, ou tout garder. Jusqu'à 5 profils, dont un par défaut, à choisir au moment "
+             "d'envoyer. Les vidéos, les sons et les PDF ne sont pas modifiés.", []),
         ]),
         ("Partager", [
             ("Comment partager mon image ?",

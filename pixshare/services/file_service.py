@@ -23,6 +23,7 @@ from .image_quality_service import (
     HEIF_AVAILABLE,
     can_enhance_extension,
     get_output_extension,
+    output_extension,
     parse_strength,
     transform_image_bytes,
     _enhance_rgb,
@@ -1006,8 +1007,9 @@ def can_keep_uploads() -> bool:
     )
 
 
-def _convert_heic_to_jpeg(dest: str, server_name: str, ext: str, original_name: str):
+def _convert_heic_to_jpeg(dest: str, server_name: str, ext: str, original_name: str, metadata: str = "retirer"):
     """Photo iPhone (HEIC/HEIF) -> JPEG : lisible dans tous les navigateurs, et nettoyable (GPS, appareil).
+    metadata « garder » / « sans_gps » (profil d'envoi) : les informations passent dans le JPEG.
 
     En cas d'échec, le fichier d'origine est gardé tel quel.
     """
@@ -1020,10 +1022,22 @@ def _convert_heic_to_jpeg(dest: str, server_name: str, ext: str, original_name: 
     try:
         with Image.open(dest) as im:
             icc = im.info.get("icc_profile")
-            picture = ImageOps.exif_transpose(im).convert("RGB")
+            turned = ImageOps.exif_transpose(im)
+            exif_bytes = None
+            if metadata in ("garder", "sans_gps"):
+                try:
+                    exif = turned.getexif()
+                    if metadata == "sans_gps" and 0x8825 in exif:
+                        del exif[0x8825]
+                    exif_bytes = exif.tobytes() if len(exif) else None
+                except Exception:
+                    exif_bytes = None
+            picture = turned.convert("RGB")
         options = {"quality": 92, "optimize": True}
         if icc:
             options["icc_profile"] = icc
+        if exif_bytes:
+            options["exif"] = exif_bytes
         picture.save(new_dest, "JPEG", **options)
         os.remove(dest)
         return new_server, new_dest, ".jpg", os.path.splitext(original_name)[0] + ".jpg"
@@ -1249,9 +1263,15 @@ def save_uploaded_file(
     check_upload_content(file_storage, ext)
 
     from . import photo_filter_service as pfs
+    from .upload_profile_service import for_upload
     member = _is_member()
+    # Profil d'envoi du compte (photos seulement) : taille, amélioration, filtre, format, informations.
+    profile = for_upload() if is_image_extension(ext) else None
     enhance_requested = request.form.get("enhance_quality") in {"1", "on", "true", "yes"} and member
     enhance_strength = parse_strength(request.form.get("enhance_strength"))
+    if profile and profile["enhance"] and not enhance_requested and "upload_profile" not in request.form:
+        # (page d'envoi : l'amélioration du profil est déjà cochée dans le formulaire, qui décide)
+        enhance_requested, enhance_strength = True, profile["enhance"]
     # Filtres photo et numérisation : une seule photo à la fois. Sans compte ni option avancée :
     # seulement les filtres les plus simples (la numérisation est une option avancée).
     photo_filter = pfs.parse_filter(request.form.get("photo_filter"))
@@ -1260,6 +1280,12 @@ def save_uploaded_file(
     if photo_filter and len([f for f in request.files.getlist("file") if f and f.filename]) > 1:
         photo_filter = ""
     filter_strength = pfs.parse_strength(request.form.get("filter_strength"))
+    if not photo_filter and profile and profile["filter"]:
+        photo_filter, filter_strength = profile["filter"], profile["filter_strength"]   # toutes les photos de l'envoi
+    max_side = profile["max_side"] if profile else 0
+    out_format = profile["format"] if profile else ""
+    out_quality = profile["quality"] if profile else None
+    metadata = profile["metadata"] if profile else "retirer"
     doc_corners = pfs.parse_corners(request.form.get("doc_corners")) if photo_filter == pfs.DOCUMENT else None
     doc_mode = (request.form.get("doc_mode") or "scan").strip().lower()
     # Recadrage au doigt : pour tout le monde, une seule photo à la fois (pas avec le mode Document,
@@ -1281,16 +1307,19 @@ def save_uploaded_file(
             rgb = _enhance_rgb(rgb, enhance_strength)
         return rgb
 
-    wants_change = (enhance_requested and enhance_strength > 0) or bool(photo_filter) or bool(crop)
+    needs_pixels = (enhance_requested and enhance_strength > 0) or bool(photo_filter)
+    wants_change = needs_pixels or bool(crop) or bool(max_side) or bool(out_format)
     if wants_change and can_enhance_extension(ext):
         original_bytes = file_storage.read()
         try:
-            file_bytes = transform_image_bytes(original_bytes, ext, _transform, crop=crop)
+            file_bytes = transform_image_bytes(original_bytes, ext, _transform if needs_pixels else None, crop=crop,
+                                               max_side=max_side, out_format=out_format, quality=out_quality,
+                                               metadata=metadata)
         except Exception:
             file_bytes = original_bytes
 
-        # Photo HEIC améliorée = JPEG : on change l'extension pour que tout l'ouvre.
-        new_ext = get_output_extension(ext)
+        # Photo HEIC améliorée = JPEG, format choisi dans le profil : on change l'extension pour que tout l'ouvre.
+        new_ext = output_extension(ext, out_format)
         if file_bytes is not original_bytes and new_ext != ext:
             new_server_name = f"{file_id}{new_ext}"
             new_dest = os.path.join(current_app.config["UPLOAD_FOLDER"], new_server_name)
@@ -1316,8 +1345,9 @@ def save_uploaded_file(
 
     pdf_pages = _check_pdf(dest) if ext == PDF_EXTENSION else 0
     # Photos iPhone -> JPEG, puis retire GPS, appareil, date… (sans toucher aux pixels ; PDF : l'auteur…).
-    server_name, dest, ext, original_name = _convert_heic_to_jpeg(dest, server_name, ext, original_name)
-    strip_uploaded_image(dest)
+    # Profil d'envoi d'un compte : informations gardées, ou toutes sauf la position.
+    server_name, dest, ext, original_name = _convert_heic_to_jpeg(dest, server_name, ext, original_name, metadata)
+    strip_uploaded_image(dest, metadata if is_image_extension(ext) else "retirer")
     banned = _check_banned(dest, client_ip)
 
     thumb_path = ""
