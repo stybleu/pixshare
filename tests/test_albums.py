@@ -397,13 +397,13 @@ def test_custom_plan_gives_more_albums_and_space(app, mails):
     admin.post("/admin/comptes/formule", data={"csrf_token": csrf(admin, "/admin/comptes"), "account_id": acc["id"],
                                                "do": "save", "name": "Photographe", "albums": "5", "album_mb": "2000"})
     page = owner.get("/mes-albums").get_data(as_text=True)
-    assert "Créer l'album" in page and "5 album(s)" in page and "2000 Mo" in page
-    assert "5 album(s) · 2000 Mo par album" in owner.get("/compte").get_data(as_text=True)
+    assert "Créer l'album" in page and "5 albums" in page and "2000 Mo" in page
+    assert "5 albums · 2000 Mo par album" in owner.get("/compte").get_data(as_text=True)
 
 
 def test_limits_table_shows_album_limits(app):
     page = app.test_client().get("/inscription").get_data(as_text=True)
-    assert "20 album(s) de 500 photos et 200 Mo" in page
+    assert "20 albums de 500 photos et 200 Mo" in page
     set_settings(app, albums_enabled=False)
     assert "Albums photo à partager" not in app.test_client().get("/inscription").get_data(as_text=True)
 

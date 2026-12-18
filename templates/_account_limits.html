@@ -23,7 +23,7 @@
       <tr><th scope="row">Remplacer une image en gardant le lien</th><td>—</td><td class="fw-semibold">✔</td></tr>
       <tr><th scope="row">Extension de navigateur (clic droit, capture)</th><td>—</td><td class="fw-semibold">✔</td></tr>
       {% if limits.albums %}
-      <tr><th scope="row">Albums photo à partager par QR code (mariage, fête…), où les invités ajoutent leurs photos</th><td>—</td><td class="fw-semibold">✔ {{ limits.albums.count }} album(s) de {{ limits.albums.photos }} photos et {{ limits.albums.mb }} Mo</td></tr>
+      <tr><th scope="row">Albums photo à partager par QR code (mariage, fête…), où les invités ajoutent leurs photos</th><td>—</td><td class="fw-semibold">✔ {{ limits.albums.count }} album{{ "s" if limits.albums.count|int > 1 }} de {{ limits.albums.photos }} photos et {{ limits.albums.mb }} Mo</td></tr>
       {% endif %}
       {% if limits.guest_pass %}
       <tr><td colspan="3" class="text-muted">⭐ Options avancées sans compte : {{ limits.guest_pass }} envoi{{ "s" if limits.guest_pass > 1 }} par heure, avec un compteur qui se recharge. Avec un compte gratuit, sans limite.</td></tr>

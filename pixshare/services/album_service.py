@@ -314,7 +314,7 @@ def create(owner: dict, name, description="", password="", guests_can_add=True, 
         raise AlbumError("La création d'albums est suspendue pour le moment.")
     max_albums = limits(owner)["albums"]
     if len(list_for(owner["id"])) >= max_albums:
-        raise AlbumError(f"Vous avez déjà {max_albums} album(s), le maximum pour votre compte : supprimez-en un pour en créer un autre."
+        raise AlbumError(f"Vous avez déjà {max_albums} album{'s' if max_albums > 1 else ''}, le maximum pour votre compte : supprimez-en un pour en créer un autre."
                          if max_albums else "La création d'albums n'est pas ouverte pour votre compte.")
     password = str(password or "")
     if password and not PASSWORD_MIN <= len(password) <= PASSWORD_MAX:

@@ -422,3 +422,12 @@ def test_photo_enhancement_is_for_members_only(make_app, mails, monkeypatch):
     assert 'name="enhance_quality"' in user.get("/").get_data(as_text=True)
     upload(user, "membre.png", enhance_quality="1", enhance_strength="20")
     assert calls == [20]
+
+
+def test_signup_page_shows_form_before_full_table(make_app, mails):
+    """Inscription : 4 avantages courts, le formulaire tout de suite, le tableau complet replié en dessous."""
+    page = make_app().test_client().get("/inscription").get_data(as_text=True)
+    assert "Photos gardées jusqu'à" in page and "tous vos appareils" in page
+    form, details = page.index('id="signup-form"'), page.index("<details")
+    assert form < details < page.index("Ce que permet un compte gratuit")
+    assert "album(s)" not in page

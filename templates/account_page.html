@@ -54,7 +54,7 @@
         <strong>Votre formule : {{ plan.name }}</strong>{% if plan.until %}, jusqu'au {{ plan.until|day_fr }}{% endif %}<br>
         Durée maximale {{ plan.life }} · {{ plan.mb }} Mo par photo ou vidéo ·
         {% if plan.per_hour %}{{ plan.per_hour }} envois par heure{% else %}envois illimités{% endif %}
-        {% if plan.albums is not none %} · {{ plan.albums }} album(s){% endif %}{% if plan.album_mb %} · {{ plan.album_mb }} Mo par album{% endif %}
+        {% if plan.albums is not none %} · {{ plan.albums }} album{{ "s" if plan.albums|int > 1 }}{% endif %}{% if plan.album_mb %} · {{ plan.album_mb }} Mo par album{% endif %}
       </div>
       {% endif %}
       {{ limits_card(limits) }}

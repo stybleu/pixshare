@@ -85,7 +85,7 @@
     <p class="small">Non. Ils scannent le QR code avec l'appareil photo de leur téléphone, voient l'album et ajoutent leurs photos directement depuis leur navigateur.</p>
     <h3 class="h6">Combien ça coûte ?</h3>
     <p class="small">La création d'un album est gratuite : il suffit d'un compte PixShare gratuit.
-      {% if limits.albums %}Chaque compte peut créer jusqu'à {{ limits.albums.count }} album(s) de {{ limits.albums.photos }} photos et {{ limits.albums.mb }} Mo.{% endif %}</p>
+      {% if limits.albums %}Chaque compte peut créer jusqu'à {{ limits.albums.count }} album{{ "s" if limits.albums.count|int > 1 }} de {{ limits.albums.photos }} photos et {{ limits.albums.mb }} Mo.{% endif %}</p>
     <h3 class="h6">Combien de temps les photos restent-elles en ligne ?</h3>
     <p class="small">Aussi longtemps que le permet votre compte ({{ limits.member.life }}). Pensez à tout télécharger avant la fin.</p>
     <h3 class="h6">L'album est-il public ?</h3>
