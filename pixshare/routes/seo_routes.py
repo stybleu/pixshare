@@ -127,7 +127,7 @@ def manifest():
     data = {
         "name": "PixShare – Partage d'images et albums souvenirs",
         "short_name": "PixShare",
-        "description": "Hébergeur d'images gratuit : partagez vos photos en un instant.",
+        "description": "Partage temporaire de photos et de vidéos : un lien privé, supprimé automatiquement.",
         "lang": "fr",
         "start_url": "/",
         "scope": "/",
