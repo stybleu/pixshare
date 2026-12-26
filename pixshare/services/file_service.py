@@ -271,6 +271,18 @@ def _account_id() -> str:
         return ""
 
 
+def _several_photos() -> bool:
+    """Plusieurs photos dans l'envoi (plusieurs fichiers choisis, ou un .zip de photos) : le filtre et le
+    recadrage choisis pour « une » photo ne sont pas appliqués (le profil d'envoi, lui, va sur toutes)."""
+    try:
+        from flask import g
+        if g.get("zip_batch"):
+            return True
+    except RuntimeError:
+        pass
+    return len([f for f in request.files.getlist("file") if f and f.filename]) > 1
+
+
 def _is_member() -> bool:
     """Amélioration et filtres : comptes, admin, ou visiteur avec un envoi « options avancées »."""
     try:
@@ -1277,7 +1289,7 @@ def save_uploaded_file(
     photo_filter = pfs.parse_filter(request.form.get("photo_filter"))
     if not member and photo_filter not in pfs.BASIC_FILTERS:
         photo_filter = ""
-    if photo_filter and len([f for f in request.files.getlist("file") if f and f.filename]) > 1:
+    if photo_filter and _several_photos():
         photo_filter = ""
     filter_strength = pfs.parse_strength(request.form.get("filter_strength"))
     if not photo_filter and profile and profile["filter"]:
@@ -1291,7 +1303,7 @@ def save_uploaded_file(
     # Recadrage au doigt : pour tout le monde, une seule photo à la fois (pas avec le mode Document,
     # dont les coins sont placés sur la photo entière).
     crop = pfs.parse_crop(request.form.get("crop_box"))
-    if crop and (photo_filter == pfs.DOCUMENT or len([f for f in request.files.getlist("file") if f and f.filename]) > 1):
+    if crop and (photo_filter == pfs.DOCUMENT or _several_photos()):
         crop = None
     applied = {"filter": ""}
 

@@ -1,4 +1,4 @@
-from flask import Blueprint, abort, current_app, flash, jsonify, make_response, redirect, render_template, request, send_from_directory, session, url_for
+from flask import Blueprint, abort, current_app, flash, g, jsonify, make_response, redirect, render_template, request, send_from_directory, session, url_for
 from werkzeug.utils import secure_filename
 
 import hashlib
@@ -266,7 +266,10 @@ def _upload_profile_context() -> dict:
 
 
 def _members_only_message(safe_name: str) -> str:
-    """Format réservé aux comptes (son, PDF) : on explique au lieu de dire « format non accepté »."""
+    """Format réservé aux comptes (son, PDF, .zip) : on explique au lieu de dire « format non accepté »."""
+    from pixshare.services.zip_import_service import ZIP_FOR_MEMBERS, is_zip_filename
+    if is_zip_filename(safe_name) and not (current_account() or is_admin()):
+        return ZIP_FOR_MEMBERS
     if is_audio_filename(safe_name):
         return AUDIO_FOR_MEMBERS
     if is_pdf_filename(safe_name) and not (current_account() or is_admin()):
@@ -274,9 +277,13 @@ def _members_only_message(safe_name: str) -> str:
     return ""
 
 
-def _save_several(files, too_many, ip, guest_token, keep, view_limit_enabled, max_views, max_size_bytes, password):
+def _save_several(files, too_many, ip, guest_token, keep, view_limit_enabled, max_views, max_size_bytes, password,
+                  notes=()):
     """Plusieurs fichiers dans un seul envoi : chacun est vérifié et compté comme un envoi (limites horaires
-    comprises) ; un fichier refusé n'empêche pas les autres de partir."""
+    comprises) ; un fichier refusé n'empêche pas les autres de partir.
+    ``notes`` : ce qu'il faut dire sur les .zip ouverts (photos trouvées, fichiers ignorés…)."""
+    for note in notes:
+        flash(note, "info")
     account = current_account()
     rate_key = f"acct:{account['id']}" if account else ip
     saved, problems, waiting, rate_note = [], [], 0, ""
@@ -365,6 +372,15 @@ def index():
         chosen = [x for x in request.files.getlist("file") if x and x.filename]
         too_many = len(chosen) > MAX_FILES_PER_SEND
         chosen = chosen[:MAX_FILES_PER_SEND]
+        # .zip de photos : réservé aux comptes et à l'admin (un visiteur est prévenu, le .zip n'est pas pris).
+        from pixshare.services import zip_import_service as zips
+        has_zip = any(zips.is_zip_filename(x.filename) for x in chosen)
+        if has_zip and not (current_account() or is_admin()):
+            chosen = [x for x in chosen if not zips.is_zip_filename(x.filename)]
+            has_zip = False
+            flash(zips.ZIP_FOR_MEMBERS, "info")
+            if not chosen:
+                return attach_guest_cookie(redirect(url_for("public.index")))
         f = chosen[0] if chosen else None
         image_url = (request.form.get("image_url") or "").strip()
         keep = (request.form.get("keep", "") in {"1", "on", "true", "yes"})
@@ -402,6 +418,21 @@ def index():
         if not rate_limited and password_error and ((f and f.filename) or image_url):
             flash(password_error, "warning")
             return attach_guest_cookie(redirect(url_for("public.index")))
+
+        if not rate_limited and has_zip:
+            # Chaque photo du .zip part comme un envoi normal ; le .zip lui-même n'est jamais gardé.
+            # (pas de filtre ni de recadrage choisis pour « une » photo : ils iraient sur toutes)
+            g.zip_batch = True
+            expanded, zip_notes, _found = zips.expand_all(chosen, max_size_bytes)
+            try:
+                if not expanded:
+                    for note in zip_notes:
+                        flash(note, "warning")
+                    return attach_guest_cookie(redirect(url_for("public.index")))
+                return _save_several(expanded, too_many, ip, guest_token, keep, view_limit_enabled, max_views,
+                                     max_size_bytes, file_password, notes=zip_notes)
+            finally:
+                zips.close_all(expanded)
 
         if not rate_limited and len(chosen) > 1:
             return _save_several(chosen, too_many, ip, guest_token, keep, view_limit_enabled, max_views,

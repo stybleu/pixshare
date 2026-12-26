@@ -17,6 +17,7 @@
   "dropzone_title_member": "Choisir des photos, vidéos ou sons",
   "dropzone_title_account": "Choisir des photos, vidéos, sons ou PDF",
   "dropzone_subtitle": "ou glissez-les ici · jusqu'à 10 à la fois",
+  "dropzone_subtitle_account": "ou glissez-les ici · jusqu'à 10 à la fois, ou un .zip de photos",
   "image_preview": "Aperçu de l'image",
   "resize_before_upload": "Redimensionner avant l'envoi",
   "dimensions_label": "Dimensions",

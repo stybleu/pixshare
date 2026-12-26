@@ -25,6 +25,11 @@ def faq() -> list[dict]:
              "la 1re page, avec les boutons Ouvrir et Télécharger. Chaque page est vérifiée par le filtre comme une "
              "photo ; un PDF qui contient un script, une pièce jointe cachée ou une action automatique est refusé, "
              "et le nom de l'auteur enregistré dans le PDF est retiré.", []),
+            ("Puis-je envoyer un .zip de photos ?",
+             f"Oui, avec un compte gratuit : choisissez le .zip comme une photo ({member['mb']} Mo au plus). "
+             "PixShare en sort les photos une par une (50 au plus) et chacune est vérifiée et comptée comme un envoi "
+             "normal, avec son propre lien. Tout le reste est ignoré : autres fichiers, dossiers, zip dans le zip, "
+             "fichiers protégés par un mot de passe. Le .zip lui-même n'est jamais gardé ni partagé.", []),
             ("Quelle est la taille maximale d'une photo ou d'une vidéo ?",
              f"{guest['mb']} Mo sans compte, et {member['mb']} Mo avec un compte gratuit.", []),
             ("Combien de temps ma photo reste-t-elle en ligne ?",
